@@ -73,6 +73,7 @@ Primario con Tab: `tonto jil`, identico a build (acceso total, en rojo). No se i
 - Aprender a programar gratis -> @mentor-programacion "@mentor-programacion enséñame Python desde cero"
 - Nube propia y servidor -> @jefe-nube-propia "@jefe-nube-propia publica mi app en mi servidor"
 - Humanizar informe, quitar IA, detectores Turnitin/GPTZero -> @humanizador-informes "@humanizador-informes humaniza esta introducción que marca IA"
+- Delegar a Gemini vía Antigravity, Carbon/Argon/Hydrogen -> @orquestador-gemini "@orquestador-gemini dile al carbon high que revise este archivo"
 
 ### Triggers
 
@@ -110,6 +111,7 @@ Primario con Tab: `tonto jil`, identico a build (acceso total, en rojo). No se i
 | Aprender a programar gratis | @mentor-programacion |
 | Nube propia y servidor | @jefe-nube-propia |
 | Humanizar informe, quitar IA, detectores | @humanizador-informes |
+| Delegar a Gemini vía Antigravity | @orquestador-gemini |
 
 ## Equipos (/comandos full por tema)
 
@@ -128,4 +130,5 @@ Claves para trabajos académicos: `informe-maestro` (informes largos de cualquie
 Anti-IA para informes: `escritura-humana` (humanizar en español, rewrite/detect/edit, 2 pases), `detector-ia` (score local 0-100 + gate pass/warn/fail), base inglesa `avoid-ai-writing` (SKILL.md + references/patterns.md + detector/).
 PDF que no se lee ("PDF parser FaaS call failed", "does not support pdf input"): usa `rescatar-pdf` (texto e imágenes con PyMuPDF local).
 Web: `diseno-frontend` + `buen-gusto-diseno`.
+Delegación Gemini: `delega-gemini` (agy -p headless con Carbon/Argon/Hydrogen) + agente `@orquestador-gemini` (elige modelo, delega, verifica, reintenta).
 En caso de conflicto, prevalece la indicación del docente.

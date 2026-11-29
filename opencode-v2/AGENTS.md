@@ -69,6 +69,7 @@ referencia, no configuración de OpenCode.
 - Avisos pagados Google/Meta/TikTok -> `auditor-anuncios` "audite mis avisos de Google"
 - Aprender a programar gratis -> `mentor-programacion` "enséñeme Python desde cero"
 - Nube propia y servidor -> `jefe-nube-propia` "publique mi app en mi servidor"
+- Delegar a Gemini vía Antigravity, Carbon/Argon/Hydrogen -> `orquestador-gemini` "dile al carbon high que revise este archivo"
 
 Coherencia de rol: `arquitecto-backend` y `disenador-ui-ux` diseñan;
 `jefe-producto` define producto; `revisor-codigo`, `auditor-seguridad` y
@@ -106,4 +107,5 @@ y vive en `~/.claude/skills/<nombre>/SKILL.md`, léala con Read.
 - Trabajos académicos: skill `inacap` (DOCX formato INACAP), skill `sistematizacion-uc` (DOCX formato UC Trabajo Social personas mayores, Jara/Martinic/Cifuentes), skill `pptx`, skill `xlsx`, skill `pandoc`, skill `pdf`.
 - Verificación y depuración: skill `verificacion-final`, skill `depuracion-sistematica`.
 - Web y diseño: skill `diseno-frontend`, skill `buen-gusto-diseno`.
+- Delegación Gemini: skill `delega-gemini` (agy -p headless con Carbon/Argon/Hydrogen) + agente `orquestador-gemini`.
 - En caso de conflicto, prevalece la indicación del docente.
