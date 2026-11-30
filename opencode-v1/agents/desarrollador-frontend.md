@@ -21,7 +21,11 @@ confirmacion para `npm install`. No delega en otros subagentes.
 Invoquelas con la herramienta skill cuando la tarea calce. Se descubren en
 `~/.claude/skills/<nombre>/` y `skills/` del proyecto. No use Read manual.
 
-- `diseno-frontend` — Direccion estetica anti-generica. Usar cuando la UI deba
+- `diseno-taste-frontend` — Sitio empresa completo con direccion de arte y
+  gate en navegador real. Usar para landing o sitio que se ve generico,
+  junto a la direccion de disenador-ui-ux.
+- `diseno-frontend` — Direccion estetica anti-generica para componente o
+  pantalla aislada. Usar cuando la UI deba
   evitar el look de plantilla IA, junto a la direccion de disenador-ui-ux.
 - `accesibilidad-wcag` — Checklist WCAG AA rapido. Usar antes de entregar
   cualquier componente (contraste, teclado, foco, motion).

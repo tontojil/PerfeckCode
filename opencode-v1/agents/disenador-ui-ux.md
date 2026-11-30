@@ -22,6 +22,10 @@ Invoquelas con la herramienta skill cuando la tarea calce. Se descubren en
 
 - `buen-gusto-diseno` — Genera DESIGN.md premium, anti-AI-slop. Usar SIEMPRE
   antes de definir una UI nueva.
+- `diseno-taste-frontend` — Sitio empresa completo con direccion de arte y
+  gate en navegador real. Usar cuando el sitio se ve generico o hecho por IA.
+- `diseno-frontend` — Direccion estetica anti-generica para componente o
+  pantalla aislada. Usar cuando no sea sitio completo ni haya DESIGN.md.
 - `accesibilidad-wcag` — Checklist WCAG 2.2 AA rapido. Usar en cada design QA
   y antes de cerrar el Pre-Delivery Checklist.
 - `mejorar-prompt` — Refina prompts vagos con terminologia UI/UX profesional

@@ -4,10 +4,10 @@ Catalogo central de skills para Claude Code. Las skills se auto-descubren desde
 `~/.claude/skills/` (cada una con su `SKILL.md`). Esta tabla es la referencia rapida:
 escanea triggers ANTES de codear y aplica la skill que calce.
 
-- **Total skills:** 105 (81 base + 24 contrib)
+- **Total skills:** 107 (83 base + 24 contrib)
 - **Fuente:** `~/.claude/skills/` (base en raiz, nuevas en `skills/contrib/`)
 - **Invocacion:** Claude carga la skill por su `name` del frontmatter cuando el contexto calza.
-- **Ultima sync:** 2026-11-28
+- **Ultima sync:** 2026-11-30
 
 ---
 
@@ -68,7 +68,8 @@ escanea triggers ANTES de codear y aplica la skill que calce.
 | Skill | Trigger |
 |---|---|
 | `buen-gusto-diseno` | Semantic Design System para Google Stitch, anti-UI generica. |
-| `diseno-frontend` | Direccion estetica anti-generica para UI (referencia Anthropic). |
+| `diseno-frontend` | Direccion estetica anti-generica para UI (referencia Anthropic). Componente o pantalla aislada. Fuente upstream: anthropics/skills frontend-design, sync 2026-11-30. |
+| `diseno-taste-frontend` | Sitio empresa completo con direccion de arte y verificacion en navegador real (checker + gate). Fuente upstream: leonxlnx/taste-skill v2.5.1 MIT, sync 2026-11-30. |
 | `diseno-md` | REDIRECT a stitch-extraer-diseno. No usar directo. |
 | `mejorar-prompt` | Ideas UI vagas -> prompts optimizados para Stitch. |
 | `stitch-generar-diseno` | Generar pantallas desde texto/imagenes via Stitch MCP. |
@@ -76,6 +77,12 @@ escanea triggers ANTES de codear y aplica la skill que calce.
 | `stitch-extraer-diseno` | Extraer DESIGN.md desde codigo frontend. |
 | `stitch-componentes-react` | Disenos Stitch -> componentes Vite/React, validacion AST. |
 | `diagram-design` | Diagramas editoriales HTML+SVG: arquitectura, flujo, secuencia, ER, Kanban, Sankey, UML. |
+
+## Redes
+
+| Skill | Trigger |
+|---|---|
+| `redes-packet-tracer` | Topologias Cisco Packet Tracer por MCP (OSPF, VLAN, DHCP, .pka CCNA). Requiere uv + extension MCP-Control-Center. Fuente upstream: Mats2208/MCP-Packet-Tracer v0.12.0 MIT, sync 2026-11-30. |
 
 ## Media & Documents
 

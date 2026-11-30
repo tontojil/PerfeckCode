@@ -106,6 +106,7 @@ y vive en `~/.claude/skills/<nombre>/SKILL.md`, léala con Read.
 
 - Trabajos académicos: skill `inacap` (DOCX formato INACAP), skill `sistematizacion-uc` (DOCX formato UC Trabajo Social personas mayores, Jara/Martinic/Cifuentes), skill `pptx`, skill `xlsx`, skill `pandoc`, skill `pdf`.
 - Verificación y depuración: skill `verificacion-final`, skill `depuracion-sistematica`.
-- Web y diseño: skill `diseno-frontend`, skill `buen-gusto-diseno`.
+- Web y diseño: skill `diseno-frontend` (componente o pantalla aislada), skill `diseno-taste-frontend` (sitio empresa completo con direccion de arte y gate en navegador), skill `buen-gusto-diseno` (DESIGN.md para Stitch).
+- Redes Cisco: skill `redes-packet-tracer` (topologias Packet Tracer por MCP: OSPF, VLAN, DHCP, examenes .pka para CCNA; requiere uv + extension MCP-Control-Center y bloque packet-tracer activo en opencode.jsonc).
 - Delegación Gemini: skill `delega-gemini` (agy -p headless con Carbon/Argon/Hydrogen) + agente `orquestador-gemini`.
 - En caso de conflicto, prevalece la indicación del docente.

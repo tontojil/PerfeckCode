@@ -13,6 +13,14 @@
       "type": "remote",
       "url": "https://mcp.context7.com/mcp"
     }
+    // Ejemplo local Packet Tracer (descomente para activar; requiere uv en
+    // PATH, skill instalada y extension MCP-Control-Center en PT).
+    // En Windows usa el extra [ui]; en macOS/Linux quite el "--from" y su valor.
+    // "packet-tracer": {
+    //   "type": "local",
+    //   "command": ["uvx", "--from", "packet-tracer-mcp[ui]", "packet-tracer-mcp", "--stdio"],
+    //   "enabled": true
+    // },
     // Ejemplo opcional codegraph (no activo):
     // "codegraph": {
     //   "type": "local",

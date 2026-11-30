@@ -9,6 +9,17 @@
   "instructions": [
     "Habla en español neutro, claro y normal en todas las respuestas. Usa oraciones completas y buena redacción. Ver opencode/AGENTS.md para las reglas completas."
   ],
+  // MCP local opcional: Packet Tracer (descomente el bloque para activar).
+  // Requiere uv en PATH, skill instalada (ver skills/redes-packet-tracer/SKILL.md)
+  // y extension MCP-Control-Center en Packet Tracer. En Windows usa el extra
+  // [ui]; en macOS/Linux quite el "--from" y su valor.
+  // "mcp": {
+  //   "packet-tracer": {
+  //     "type": "local",
+  //     "command": ["uvx", "--from", "packet-tracer-mcp[ui]", "packet-tracer-mcp", "--stdio"],
+  //     "enabled": true
+  //   }
+  // },
   // Defensa en profundidad: secretos piden confirmación antes de abrir.
   "permission": {
     "read": {

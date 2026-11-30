@@ -129,6 +129,7 @@ Claves para trabajos académicos: `informe-maestro` (informes largos de cualquie
 `pandoc`, `pdf`, `depuracion-sistematica`, `verificacion-final`.
 Anti-IA para informes: `escritura-humana` (humanizar en español, rewrite/detect/edit, 2 pases), `detector-ia` (score local 0-100 + gate pass/warn/fail), base inglesa `avoid-ai-writing` (SKILL.md + references/patterns.md + detector/).
 PDF que no se lee ("PDF parser FaaS call failed", "does not support pdf input"): usa `rescatar-pdf` (texto e imágenes con PyMuPDF local).
-Web: `diseno-frontend` + `buen-gusto-diseno`.
+Web: `diseno-frontend` (componente o pantalla aislada, referencia Anthropics) + `diseno-taste-frontend` (sitio empresa completo con direccion de arte y gate en navegador, referencia taste-skill v2.5.1) + `buen-gusto-diseno` (DESIGN.md para Stitch).
+Redes Cisco: `redes-packet-tracer` (topologias Packet Tracer por MCP: OSPF, VLAN, DHCP, examenes .pka para CCNA; requiere uv + extension MCP-Control-Center y bloque packet-tracer activo en opencode.jsonc).
 Delegación Gemini: `delega-gemini` (agy -p headless con Carbon/Argon/Hydrogen) + agente `@orquestador-gemini` (elige modelo, delega, verifica, reintenta).
 En caso de conflicto, prevalece la indicación del docente.

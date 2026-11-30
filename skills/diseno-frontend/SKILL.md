@@ -4,10 +4,13 @@ description: "Direccion estetica para paginas distintivas sin look generico de I
 license: Complete terms in LICENSE.txt
 ---
 
+<!-- Fuente upstream: anthropics/skills frontend-design (https://github.com/anthropics/skills). Sincronizada el 2026-11-30. -->
+
 ## Cuando usar
 - Cree una página nueva o rediseñe una existente desde cero.
 - Defina dirección estética, tipografía y layout.
 - Quiere evitar el look de plantilla genérica.
+- Para un sitio empresa completo que hoy se ve generico y necesita direccion de arte mas verificacion en navegador, prefiera `diseno-taste-frontend`.
 - NO la use si ya hay un DESIGN.md o sistema Stitch definido -> vaya a buen-gusto-diseno.
 
 # Diseño Frontend
