@@ -7,30 +7,68 @@
   // Modelo personal no fijado aqui para estabilidad v1+v2. Ejemplo:
   // "model": "opencode/su-modelo",
   // Tema solo en cli.json con theme perfeckcode. tui.jsonc quedo obsoleto en V2 y se elimino.
-  // MCP portable v1+v2. Solo remote para no atar rutas de Windows.
+  // Catalogo MCP unificado v2 (misma logica que v1, sintaxis v2).
+  // Todos conectan al iniciar para que el agente los active solo cuando los
+  // necesita. Los pesados quedan ocultos por defecto en "permissions" y solo
+  // el agente con permiso los ve, asi no gastan tokens en los demas.
   "mcp": {
-    "context7": {
-      "type": "remote",
-      "url": "https://mcp.context7.com/mcp"
+    "servers": {
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp",
+        "disabled": false
+      },
+      "fetch": {
+        "type": "local",
+        "command": ["uvx", "mcp-server-fetch"],
+        "disabled": false
+      },
+      "playwright": {
+        "type": "local",
+        "command": ["npx", "-y", "@playwright/mcp@latest"],
+        "disabled": false
+      },
+      "go-docs": {
+        "type": "local",
+        "command": ["docker", "run", "-i", "--rm", "ghcr.io/drolosoft/go-docs-mcp"],
+        "disabled": false
+      },
+      "packet-tracer": {
+        "type": "local",
+        "command": ["uvx", "--from", "packet-tracer-mcp[ui]", "packet-tracer-mcp", "--stdio"],
+        "disabled": false
+      }
     }
-    // Ejemplo local Packet Tracer (descomente para activar; requiere uv en
-    // PATH, skill instalada y extension MCP-Control-Center en PT).
-    // En Windows usa el extra [ui]; en macOS/Linux quite el "--from" y su valor.
-    // "packet-tracer": {
-    //   "type": "local",
-    //   "command": ["uvx", "--from", "packet-tracer-mcp[ui]", "packet-tracer-mcp", "--stdio"],
-    //   "enabled": true
-    // },
-    // Ejemplo opcional codegraph (no activo):
-    // "codegraph": {
-    //   "type": "local",
-    //   "command": ["codegraph", "serve", "--mcp"]
-    // },
-    // Ejemplo local para engram (descomente y ajuste la ruta con ~):
-    // "engram": {
-    //   "type": "local",
-    //   "command": ["~/engram/bin/engram", "mcp", "--tools=agent"]
-    // }
+  },
+  // Denegacion global v2: los pesados no llegan al modelo salvo permiso por agente.
+  "permissions": [
+    { "action": "fetch_*", "resource": "*", "effect": "deny" },
+    { "action": "playwright_*", "resource": "*", "effect": "deny" },
+    { "action": "go-docs_*", "resource": "*", "effect": "deny" },
+    { "action": "packet-tracer_*", "resource": "*", "effect": "deny" }
+  ],
+  // Activacion por agente v2 (misma matriz que v1).
+  // dev: fetch+playwright. informes: fetch+go-docs. redes: packet-tracer.
+  // Los 17 agentes restantes heredan el global y solo ven context7.
+  // No toca la clave "agent" (singular) de perfeck que ya existe abajo.
+  "agents": {
+    "tonto-jil": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
+    "ingeniero-windows": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
+    "ingeniero-linux": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
+    "ingeniero-despliegue": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
+    "ingeniero-observabilidad": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
+    "ingeniero-rendimiento": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
+    "ingeniero-calidad-qa": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
+    "arquitecto-backend": { "permissions": [{ "action": "fetch_*", "resource": "*", "effect": "allow" }, { "action": "playwright_*", "resource": "*", "effect": "allow" }] },
+    "desarrollador-frontend": { "permissions": [{ "action": "fetch_*", "resource": "*", "effect": "allow" }, { "action": "playwright_*", "resource": "*", "effect": "allow" }] },
+    "disenador-ui-ux": { "permissions": [{ "action": "fetch_*", "resource": "*", "effect": "allow" }, { "action": "playwright_*", "resource": "*", "effect": "allow" }] },
+    "depurador": { "permissions": [{ "action": "fetch_*", "resource": "*", "effect": "allow" }, { "action": "playwright_*", "resource": "*", "effect": "allow" }] },
+    "revisor-codigo": { "permissions": [{ "action": "fetch_*", "resource": "*", "effect": "allow" }, { "action": "playwright_*", "resource": "*", "effect": "allow" }] },
+    "redactor-tecnico": { "permissions": [{ "action": "fetch_*", "resource": "*", "effect": "allow" }, { "action": "go-docs_*", "resource": "*", "effect": "allow" }] },
+    "analista-datos": { "permissions": [{ "action": "fetch_*", "resource": "*", "effect": "allow" }, { "action": "go-docs_*", "resource": "*", "effect": "allow" }] },
+    "humanizador-informes": { "permissions": [{ "action": "fetch_*", "resource": "*", "effect": "allow" }, { "action": "go-docs_*", "resource": "*", "effect": "allow" }] },
+    "tutor-inacap": { "permissions": [{ "action": "fetch_*", "resource": "*", "effect": "allow" }, { "action": "go-docs_*", "resource": "*", "effect": "allow" }] },
+    "trabajo-social": { "permissions": [{ "action": "fetch_*", "resource": "*", "effect": "allow" }, { "action": "go-docs_*", "resource": "*", "effect": "allow" }] }
   },
   // Permisos en formato objeto documentado hoy. No migrar a arreglo permissions.
   // Defensa en profundidad: secretos piden confirmacion antes de abrir.

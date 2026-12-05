@@ -9,17 +9,67 @@
   "instructions": [
     "Habla en español neutro, claro y normal en todas las respuestas. Usa oraciones completas y buena redacción. Ver opencode/AGENTS.md para las reglas completas."
   ],
-  // MCP local opcional: Packet Tracer (descomente el bloque para activar).
-  // Requiere uv en PATH, skill instalada (ver skills/redes-packet-tracer/SKILL.md)
-  // y extension MCP-Control-Center en Packet Tracer. En Windows usa el extra
-  // [ui]; en macOS/Linux quite el "--from" y su valor.
-  // "mcp": {
-  //   "packet-tracer": {
-  //     "type": "local",
-  //     "command": ["uvx", "--from", "packet-tracer-mcp[ui]", "packet-tracer-mcp", "--stdio"],
-  //     "enabled": true
-  //   }
-  // },
+  // Catalogo MCP unificado v1 (misma logica que v2).
+  // Todos conectan al iniciar para que el agente los active solo cuando los
+  // necesita. Los pesados quedan ocultos por defecto en "tools" y solo el
+  // agente con permiso los ve, asi no gastan tokens en los demas.
+  "mcp": {
+    "context7": {
+      "type": "remote",
+      "url": "https://mcp.context7.com/mcp",
+      "enabled": true
+    },
+    "fetch": {
+      "type": "local",
+      "command": ["uvx", "mcp-server-fetch"],
+      "enabled": true
+    },
+    "playwright": {
+      "type": "local",
+      "command": ["npx", "-y", "@playwright/mcp@latest"],
+      "enabled": true
+    },
+    "go-docs": {
+      "type": "local",
+      "command": ["docker", "run", "-i", "--rm", "ghcr.io/drolosoft/go-docs-mcp"],
+      "enabled": true
+    },
+    "packet-tracer": {
+      "type": "local",
+      "command": ["uvx", "--from", "packet-tracer-mcp[ui]", "packet-tracer-mcp", "--stdio"],
+      "enabled": true
+    }
+  },
+  // Denegacion global: los pesados no llegan al modelo salvo permiso por agente.
+  "tools": {
+    "context7_*": true,
+    "fetch_*": false,
+    "playwright_*": false,
+    "go-docs_*": false,
+    "packet-tracer_*": false
+  },
+  // Activacion por agente (misma matriz que v2, sintaxis v1).
+  // dev: fetch+playwright. informes: fetch+go-docs. redes: packet-tracer.
+  // Los 17 agentes restantes heredan el global y solo ven context7.
+  "agent": {
+    "tonto-jil": { "tools": { "packet-tracer_*": true } },
+    "ingeniero-windows": { "tools": { "packet-tracer_*": true } },
+    "ingeniero-linux": { "tools": { "packet-tracer_*": true } },
+    "ingeniero-despliegue": { "tools": { "packet-tracer_*": true } },
+    "ingeniero-observabilidad": { "tools": { "packet-tracer_*": true } },
+    "ingeniero-rendimiento": { "tools": { "packet-tracer_*": true } },
+    "ingeniero-calidad-qa": { "tools": { "packet-tracer_*": true } },
+    "arquitecto-backend": { "tools": { "fetch_*": true, "playwright_*": true } },
+    "desarrollador-frontend": { "tools": { "fetch_*": true, "playwright_*": true } },
+    "disenador-ui-ux": { "tools": { "fetch_*": true, "playwright_*": true } },
+    "depurador": { "tools": { "fetch_*": true, "playwright_*": true } },
+    "revisor-codigo": { "tools": { "fetch_*": true, "playwright_*": true } },
+    "redactor-tecnico": { "tools": { "fetch_*": true, "go-docs_*": true } },
+    "analista-datos": { "tools": { "fetch_*": true, "go-docs_*": true } },
+    "humanizador-informes": { "tools": { "fetch_*": true, "go-docs_*": true } },
+    "tutor-inacap": { "tools": { "fetch_*": true, "go-docs_*": true } },
+    "trabajo-social": { "tools": { "fetch_*": true, "go-docs_*": true } }
+  },
   // Defensa en profundidad: secretos piden confirmación antes de abrir.
   "permission": {
     "read": {
