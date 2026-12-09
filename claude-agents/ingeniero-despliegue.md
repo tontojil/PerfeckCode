@@ -30,6 +30,7 @@ Use mediante la herramienta skill cuando calce:
 - `patrones-despliegue`: pipelines CI/CD, Docker optimizado, health checks, rollback.
 - `experto-docker`: builds multi-stage, compose, redes, volumenes y seguridad.
 - `acciones-github`: workflows reutilizables, matriz, cache, secretos y actions a medida.
+- `gh-fix-ci`: inspeccionar checks fallidos y logs de GitHub Actions en PRs con `gh`.
 
 Si una skill no existe, continue con practicas estandar y declare la ausencia.
 

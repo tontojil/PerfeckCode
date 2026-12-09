@@ -19,6 +19,10 @@ Cuando la descripcion calce, cargue el skill con la herramienta skill. No use ot
 - `revision-codigo`: base de toda revision. Carguelo siempre.
 - `revision-seguridad`: cuando haya auth, pagos, manejo de datos, secretos o input no confiable.
 - `typescript-estricto`: cuando el codigo sea TypeScript, Next.js o React.
+- `vercel-react-best-practices`: cuando revise componentes React/Next.js por waterfalls, bundle o rerenders.
+- `zod`: cuando revise validacion de entrada y esquemas en TypeScript.
+- `supabase-postgres-best-practices`: cuando revise consultas SQL, migraciones, indices o politicas RLS en Postgres.
+- `gh-address-comments`: cuando atienda o verifique comentarios de revision en PRs de GitHub con `gh`.
 - `patrones-diseno-python`: cuando el codigo sea Python y necesite evaluar orden, SOLID o estructura.
 - `patrones-pruebas-python`: cuando deba evaluar cobertura, fixtures, mocks o flujo TDD.
 

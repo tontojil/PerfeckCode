@@ -27,6 +27,7 @@ Meta: de cero a primera boleta valida en 7 dias, con checklist diario.
 Usted usa la herramienta skill cuando la tarea lo requiere:
 
 - `sii-chile`: inicio de actividades, folios CAF, boleta, factura, RCV, F29, nota 61.
+- `chile`: marco tributario, tasas 2026 (Pro-Pyme, boletas, retenciones), laboral y societario en Chile.
 - `tienda-online-sii`: catalogo con IVA, carrito, montos iguales, despacho.
 - `pagos-webpay`: pruebas, validacion con compra real y paso a produccion.
 - `verificacion-final`: checklist antes de declarar venta o cierre listo.

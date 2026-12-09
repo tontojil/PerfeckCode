@@ -25,6 +25,8 @@ Invoquelas con la herramienta skill cuando la tarea calce. Se descubren en
 - `xlsx` — Crear, editar y reparar planillas .xlsx/.xlsm/.csv con formulas.
 - `inacap` — Documentos academicos formato INACAP en DOCX.
 - `informe-abpro` — DOCX academico sobre plantilla institucional INACAP ABPro entregada por el curso (`gen.py`), con mapa de cobertura contra rubrica, APA 7 y `estilo-informes`.
+- `docx` — Crear, editar y validar documentos Word (.docx) en XML con `scripts/office/validate.py` y comentarios.
+- `dataviz` — Graficos, dashboards y paletas con contraste/daltonismo verificado para reportes.
 - `estilo-informes` — Redaccion impersonal del usuario (tercera persona con "se", justificacion explicita, tablas con Nota). Usar SOLO cuando el usuario la invoque explicitamente o junto con `informe-abpro`.
 - `profesor-experto-revisor` — Evaluacion y revision exhaustiva contra rubrica con desglose tecnico y recomendaciones senior.
 - `informe-maestro` — Informes largos de CUALQUIER tema con calidad Diente Feliz: portada, indices, resumen ejecutivo con cifras, objetivos trazables, tablas y figuras numeradas, supuestos S01, riesgos R01, conclusiones por objetivo, APA 7. Usela SIEMPRE que pidan informe, reporte, tesis, diagnostico o diseno de solucion de mas de 5 paginas, sea del tema que sea.

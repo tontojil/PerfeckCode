@@ -19,9 +19,19 @@ skills/api-claude/** linguist-vendored=true
 skills/constructor-mcp/reference/** linguist-vendored=true
 skills/constructor-mcp/scripts/** linguist-vendored=true
 skills/pdf/scripts/** linguist-vendored=true
+skills/docx/scripts/** linguist-vendored=true
 skills/pptx/scripts/** linguist-vendored=true
 skills/xlsx/scripts/** linguist-vendored=true
 skills/pptx/package-lock.json linguist-vendored=true
+skills/compliance-cl/sources/** linguist-vendored=true
+skills/dataviz/scripts/** linguist-vendored=true
+skills/gh-address-comments/scripts/** linguist-vendored=true
+skills/gh-fix-ci/scripts/** linguist-vendored=true
+skills/supabase-postgres-best-practices/** linguist-vendored=true
+skills/vercel-composition-patterns/** linguist-vendored=true
+skills/vercel-react-best-practices/** linguist-vendored=true
+skills/vitest/** linguist-vendored=true
+skills/zod/** linguist-vendored=true
 *.xsd linguist-vendored=true
 
 # Git LFS para instaladores y binarios (evita bloqueo 100 MB en GitHub)

@@ -27,6 +27,8 @@ Comunicacion en espanol neutro, claro y profesional, con oraciones completas y b
 Use mediante la herramienta skill cuando calce:
 
 - `pruebas-e2e`: Playwright, modelo Page Object, estrategia E2E y prevencion de regresiones.
+- `vitest`: pruebas unitarias y de integracion en TypeScript/JS, mocks, cobertura y filtros.
+- `test-driven-development`: disciplina red-green-refactor y prevencion de anti-patrones en tests.
 - `pruebas-apps-moviles`: Espresso, XCTest, snapshots y pipelines CI movil.
 - `patrones-pruebas-python`: pytest, fixtures, mocks, parametrize y TDD.
 

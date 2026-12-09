@@ -28,6 +28,7 @@ Nota de permisos: hereda el modelo de la sesion principal. Puede leer fuentes y 
 
 Use mediante la herramienta skill cuando calce:
 
+- `dataviz`: visualizacion de datos, seleccion de graficos, marcas, interaccion y validacion de paletas accesibles (`scripts/validate_palette.js`).
 - `extraccion-web-datos`: obtencion respetuosa de datos publicos web con pausas, cache y selectores, solo cuando la fuente es web publica y con permiso.
 - Si el entorno expone skills de visualizacion o notebooks, uselas para reproducibilidad.
 

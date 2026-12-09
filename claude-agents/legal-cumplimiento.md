@@ -23,6 +23,8 @@ vinculantes y no ejecuta comandos. No delega en otros subagentes.
 Invoquelas con la herramienta skill cuando la tarea calce. Se descubren en
 `~/.claude/skills/<nombre>/` y `skills/` del proyecto. No use Read manual.
 
+- `chile` — Marco legal, tributario, laboral y societario chileno (SII, Ley 40 Horas, Ley Karin, SpA/EIRL/SRL, contratos y transicion Ley 19.628 a 21.719).
+- `compliance-cl` — Auditoria y generacion de artefactos de cumplimiento en Chile (RAT, DPA, EIPD, politica de privacidad, MPD) bajo Ley 21.719 y Ley 21.595.
 - `privacidad-datos-chile` — Tratamiento de datos personales en Chile:
   consentimiento, derechos ARCO, avisos, Ley 19.628 y Ley 21.719. Usar en toda
   revision de politicas de privacidad, ToS con datos personales y evaluaciones

@@ -86,17 +86,17 @@ Use agents PROACTIVELY via Agent tool with `subagent_type`. Agents self-document
 | Feature request (spec → design → tasks → apply → verify) | SDD Flow: `jefe-producto` + `arquitecto-backend` + `revisor-codigo` + `ingeniero-calidad-qa` |
 | Continue/resume feature, check feature status | Read `specs/{change}/` → detect phase → resume |
 | Bug, test failure, unexpected behavior | `depurador` |
-| Auth, tokens, secrets, permissions, endpoint discovery, shadow APIs | `auditor-seguridad` |
+| Auth, tokens, secrets, permissions, endpoint discovery, shadow APIs, threat modeling | `auditor-seguridad` |
 | Vulnerability hunting, pentesting, exploit chains, attack surface mapping | `cazador-vulnerabilidades` |
-| React component, layout, responsive, CSS, SEO, ScrollXUI | `disenador-ui-ux` + `desarrollador-frontend` (design → implement) |
-| Slowness, N+1, caching, profiling, full-site audit | `ingeniero-rendimiento` |
-| CI/CD, Docker, deploy, GitHub Actions | `ingeniero-despliegue` |
-| E2E tests, Playwright, regressions | `ingeniero-calidad-qa` |
-| Docs, README, changelog, ADR, PPTX, XLSX, DOCX | `redactor-tecnico` |
+| React component, Next.js, layout, responsive, mobile PWA, CSS, SEO, ScrollXUI | `disenador-ui-ux` + `desarrollador-frontend` (design → implement) |
+| Slowness, N+1, Postgres/Supabase, Next.js bundle, caching, profiling, full-site audit | `ingeniero-rendimiento` |
+| CI/CD, Docker, deploy, GitHub Actions, PR checks | `ingeniero-despliegue` |
+| E2E tests, Vitest, TDD, Playwright, regressions | `ingeniero-calidad-qa` |
+| Docs, README, changelog, ADR, PPTX, XLSX, DOCX, dataviz | `redactor-tecnico` |
 | Informe INACAP, plantilla ABPro, estilo propio (`estilo-informes`) | `tutor-inacap` / `redactor-tecnico` |
 | Revisar o calificar informe contra rúbrica (`profesor-experto-revisor`) | `tutor-inacap` / `redactor-tecnico` |
 | Humanizar informe, quitar IA, detectores Turnitin/GPTZero | `humanizador-informes` |
-| PR review, code quality, security | `revisor-codigo` + `auditor-seguridad` (parallel) |
+| PR review, code quality, PR comments, security | `revisor-codigo` + `auditor-seguridad` (parallel) |
 | Monitoring, logging, tracing, SLI/SLO, alerts | `ingeniero-observabilidad` |
 | Code review, static analysis, quality gates | `revisor-codigo` |
 
@@ -105,13 +105,13 @@ Use agents PROACTIVELY via Agent tool with `subagent_type`. Agents self-document
 | Trigger | Agent |
 |---|---|
 | Business strategy, pivots, vision, fundraising | `estratega-ceo` |
-| Financial modeling, runway, pricing, taxes | `finanzas-cfo` |
-| Contracts, NDAs, compliance, privacy, legal | `legal-cumplimiento` |
+| Financial modeling, runway, pricing, Chilean taxes (`chile`) | `finanzas-cfo` |
+| Contracts, NDAs, Ley 21.719 / Ley 21.595 (`compliance-cl`), privacy, legal | `legal-cumplimiento` |
 | PRDs, specs, roadmap, user stories, prioritization | `jefe-producto` |
 | Positioning, GTM, content, SEO, brand | `estratega-marketing` |
 | Discovery calls, proposals, battlecards, sales | `representante-ventas` |
 | SOPs, vendor evaluation, processes, project tracking | `jefe-operaciones` |
-| Data analysis, metrics, dashboards, A/B testing | `analista-datos` |
+| Data analysis, metrics, charts (`dataviz`), dashboards, A/B testing | `analista-datos` |
 | Hiring, onboarding, JDs, policies, culture | `recursos-humanos` |
 | Customer onboarding, health scores, churn, retention | `exito-cliente` |
 | Visual design, UX flows, accessibility, design systems | `disenador-ui-ux` |

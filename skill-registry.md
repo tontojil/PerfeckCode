@@ -4,7 +4,7 @@ Catalogo central de skills para Claude Code. Las skills se auto-descubren desde
 `~/.claude/skills/` (cada una con su `SKILL.md`). Esta tabla es la referencia rapida:
 escanea triggers ANTES de codear y aplica la skill que calce.
 
-- **Total skills:** 111 (87 base + 24 contrib)
+- **Total skills:** 126 (102 base + 24 contrib)
 - **Fuente:** `~/.claude/skills/` (base en raiz, nuevas en `skills/contrib/`)
 - **Invocacion:** Claude carga la skill por su `name` del frontmatter cuando el contexto calza.
 - **Ultima sync:** 2026-12-09
@@ -22,7 +22,12 @@ escanea triggers ANTES de codear y aplica la skill que calce.
 | `patrones-despliegue` | CI/CD, Docker, health checks, estrategias de rollback. |
 | `experto-docker` | Multi-stage builds, compose, hardening de imagenes. |
 | `acciones-github` | Workflows CI/CD, reusable workflows, matrix builds. |
+| `gh-fix-ci` | Diagnosticar checks fallidos de GitHub Actions en PRs usando `gh`. |
+| `gh-address-comments` | Gestionar y responder comentarios de revision en PRs abiertos con `gh`. |
+| `security-threat-model` | Modelado de amenazas basado en el repositorio: trust boundaries, abuse paths y mitigaciones. |
 | `pruebas-e2e` | Playwright, Page Object Model, integracion en CI. |
+| `vitest` | Testing unitario e integracion con Vitest: mocking, cobertura, fixtures y filtros. |
+| `test-driven-development` | Disciplina TDD red-green-refactor y prevencion de anti-patrones al implementar features o fixes. |
 | `iniciacion-fuzzing` | AFL++, libFuzzer, ffuf, parameter discovery. |
 | `constructor-mcp` | Crear servidores MCP en Python o TS para herramientas nuevas. |
 | `api-claude` | Referencia API Claude: modelos, precios, streaming, caching. |
@@ -54,6 +59,12 @@ escanea triggers ANTES de codear y aplica la skill que calce.
 | Skill | Trigger |
 |---|---|
 | `tanstack-query` | TanStack Query v5: keys, caching, mutations, SSR. |
+| `vercel-react-best-practices` | Optimizacion de rendimiento React y Next.js: waterfalls, bundle, server/client boundaries. |
+| `vercel-composition-patterns` | Patrones de composicion en React 19: compound components, render props y variantes explicitas. |
+| `next-bundle-optimizer` | Auditar y reducir carga inicial de bundles cliente en rutas Next.js. |
+| `mobile-native` | CSS y meta-tags para que una web app / PWA se sienta nativa en movil sin bugs tactiles. |
+| `zod` | Validacion de esquemas Zod v4, safeParse, codecs, inferencia y pruebas. |
+| `dataviz` | Visualizacion de datos, seleccion de graficos, marcas, interaccion y validador de paletas CVD. |
 | `gsap-basico` | gsap.to/from/fromTo, easing, matchMedia. |
 | `gsap-react` | useGSAP, gsap.context, cleanup. |
 | `gsap-vue-svelte` | Integracion Vue/Svelte con lifecycle. |
@@ -92,6 +103,7 @@ escanea triggers ANTES de codear y aplica la skill que calce.
 | `imagemagick` | Convert/resize/compress, favicon, WebP/AVIF. |
 | `pandoc` | Conversor universal MD/DOCX/PDF/HTML/EPUB/LaTeX/PPTX. |
 | `pptx` | Cualquier .pptx: decks, slides, presentaciones. |
+| `docx` | Crear, editar y validar documentos Word (.docx/.dotx) en XML con `validate.py`, `soffice.py` y comentarios. |
 | `xlsx` | Cualquier planilla .xlsx/.xlsm/.csv/.tsv como input/output. |
 | `inacap` | DOCX academico formato INACAP (python-docx) + Anexo 7.0, indices TOC automaticos con `\h` y actualizacion con Word (`actualizar_word.ps1`). |
 | `informe-abpro` | DOCX academico sobre plantilla institucional INACAP ABPro (portada, I./II., TOC via `gen.py`, APA 7, mapeo rubrica-secciones). |
@@ -120,11 +132,14 @@ escanea triggers ANTES de codear y aplica la skill que calce.
 | `pagos-webpay` | Webpay Plus: crear, confirmar y validar pagos. |
 | `experto-node` | Node Express/Nest, async seguro, Vitest. |
 | `postgres-produccion` | Modelo, indices, EXPLAIN, respaldo. |
+| `supabase-postgres-best-practices` | Diseno Postgres/Supabase: tipos, indices, RLS, locks, pgvector, EXPLAIN y migraciones. |
 | `gestion-secretos` | Vault, rotacion, cero fugas. |
 | `venta-redes-sociales` | Catalogo, WhatsApp, Marketplace, cierre. |
 | `publicacion-web` | Dominio, SSL, hosting, tiendas de apps. |
 | `soporte-pc-redes` | PC, WiFi, impresoras, respaldo 3-2-1. |
 | `privacidad-datos-chile` | Consentimiento, derechos, aviso simple. |
+| `chile` | Marco legal, tributario (SII/IVA/F29/Pro-Pyme) y laboral chileno (Ley 40h, Ley Karin, SpA/SRL, costo nomina). |
+| `compliance-cl` | Auditar repo y generar documentacion Ley 21.719 (datos) y Ley 21.595 (MPD) contrastada contra textos oficiales. |
 | `biblioteca-programacion` | Libros gratis en español por lenguaje. |
 | `extraccion-web-datos` | Datos publicos con respeto: robots y pausas. |
 | `nube-propia` | Self-host con Docker, HTTPS y respaldo. |

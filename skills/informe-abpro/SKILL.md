@@ -196,11 +196,11 @@ defenderse.
    ```
    Hace varias pasadas: genera, convierte a PDF, lee en qué página quedó cada
    título y reescribe el índice. Verás `pasada 1`, `pasada 2` y `OK ->`.
-4. Si la skill externa `docx` está instalada (`~/.claude/skills/docx/`), valida contra la plantilla original con:
+4. Valida contra la plantilla original con el validador de la skill `docx` integrada:
    ```bash
    python3 ~/.claude/skills/docx/scripts/office/validate.py informe.docx --original plantilla.docx
    ```
-   Debe decir `All validations PASSED!`. Si no tienes esa skill instalada, verifica apertura limpia en Word/LibreOffice y estructura ZIP/XML con Python antes de entregar; si falla, el archivo puede abrirse como corrupto en Word.
+   Debe decir `All validations PASSED!`. Si no, el archivo puede abrirse como corrupto en Word: no lo entregues sin arreglarlo.
 5. Renderiza y **míralo**: portada, índice y una página con tabla y otra con
    figura. El script ya renderiza en un directorio nuevo cada vez, porque
    LibreOffice no sobrescribe un PDF existente y estarías mirando un render

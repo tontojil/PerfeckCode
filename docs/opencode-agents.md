@@ -86,7 +86,7 @@ backend inline and delegates only the frontend to `desarrollador-frontend`.
 | Command | Native targets | Notes |
 |---|---|---|
 | `/equipo-programacion` | `jefe-producto`, `arquitecto-backend`, `disenador-ui-ux`, `desarrollador-frontend`, `ingeniero-calidad-qa`, `depurador`, `revisor-codigo`, `auditor-seguridad`, `ingeniero-rendimiento` | Backend implementation stays with Perfeck |
-| `/equipo-informes` | `tutor-inacap`, `trabajo-social`, `analista-datos`, `redactor-tecnico`, `humanizador-informes` | Skills `inacap`, `informe-abpro`, `estilo-informes`, `profesor-experto-revisor`, `sistematizacion-uc`, `pptx`, `xlsx`, `escritura-humana`, `humanizer`, `detector-ia` load inline with the `skill` tool |
+| `/equipo-informes` | `tutor-inacap`, `trabajo-social`, `analista-datos`, `redactor-tecnico`, `humanizador-informes` | Skills `inacap`, `informe-abpro`, `docx`, `dataviz`, `estilo-informes`, `profesor-experto-revisor`, `sistematizacion-uc`, `pptx`, `xlsx`, `escritura-humana`, `humanizer`, `detector-ia` load inline with the `skill` tool |
 | `/equipo-negocios` | `jefe-producto`, `estratega-ceo`, `analista-datos`, `finanzas-cfo`, `legal-cumplimiento`, `estratega-marketing`, `representante-ventas`, `vendedor-redes`, `auditor-anuncios`, `jefe-operaciones`, `exito-cliente`, `recursos-humanos` | No code writes |
 | `/equipo-sistemas` | `ingeniero-windows`, `ingeniero-linux`, `jefe-nube-propia`, `ingeniero-despliegue`, `ingeniero-observabilidad`, `ingeniero-rendimiento`, `auditor-seguridad`, `cazador-vulnerabilidades`, `super-agente-sii`, `mentor-programacion` | Destructive shell actions remain gated |
 
