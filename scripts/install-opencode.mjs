@@ -92,7 +92,7 @@ export function installOpenCode({ repo, home = homedir(), configDir = join(home,
   if (!existsSync(serverPath)) {
     files.set(serverPath, JSON.stringify(nativeConfig(Bun.JSONC.parse(readFileSync(join(source, "opencode.jsonc"), "utf8"))), null, 2) + "\n")
   } else {
-    const server = Bun.JSONC.parse(readFileSync(serverPath, "utf8"))
+    let server = Bun.JSONC.parse(readFileSync(serverPath, "utf8"))
     let migrated = false
     if (server.default_agent === "tonto-jil") {
       server.default_agent = "perfeck"
@@ -109,6 +109,14 @@ export function installOpenCode({ repo, home = homedir(), configDir = join(home,
         delete profiles["tonto-jil"]
         migrated = true
       }
+    }
+    // Si ya se copio opencode-v2/opencode.jsonc crudo (por ejemplo con install.sh --v2),
+    // traducir sus claves V1 (`permission` y `agent.perfeck.permission.task`) a V2 nativo.
+    const hasNativeSubagent = server.agents?.perfeck?.permissions?.some((rule) => rule.action === "subagent")
+    if (server.default_agent === "perfeck" && server.agent?.perfeck?.permission?.task && !hasNativeSubagent) {
+      const { permission: _p, agent: _a, ...rest } = server
+      server = { ...rest, ...nativeConfig(server) }
+      migrated = true
     }
     if (migrated) files.set(serverPath, JSON.stringify(server, null, 2) + "\n")
   }

@@ -56,6 +56,18 @@ $Rutas = @(
 )
 
 foreach ($Ruta in $Rutas) { Restaurar-Ultimo $Ruta }
+foreach ($RutaV2 in @(
+    "$HOME\.config\opencode\cli.json",
+    "$HOME\.config\opencode\package.json",
+    "$HOME\.config\opencode\themes",
+    "$HOME\.config\opencode\plugins"
+)) {
+    $BaseV2 = Split-Path -Leaf $RutaV2
+    $PadreV2 = Split-Path -Parent $RutaV2
+    if (Get-ChildItem -LiteralPath $PadreV2 -Filter "$BaseV2.backup-*" -ErrorAction SilentlyContinue) {
+        Restaurar-Ultimo $RutaV2
+    }
+}
 Write-Host "settings.json intacto por diseno (revise sus claves)."
 Write-Host "Respaldos restantes: revise con Get-ChildItem `$HOME\.claude -Filter *.backup-*"
 Write-Host ""

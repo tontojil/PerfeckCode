@@ -76,7 +76,7 @@ verificar_utf8_json() {
 }
 
 # 1. Conteos esperados de la estructura dual.
-verificar_skills 87
+verificar_skills 102
 verificar_conteo "opencode-v1/agents" "$REPO/opencode-v1/agents" 34
 verificar_conteo "opencode-v2/agents" "$REPO/opencode-v2/agents" 34
 verificar_conteo "claude-agents" "$REPO/claude-agents" 34

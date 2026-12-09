@@ -46,7 +46,27 @@ RUTAS=(
   "$HOME/.claude/skill-registry.md"
 )
 
+restaurar_si_hay_respaldo() {
+  local destino="$1"
+  local padre="$(dirname "$destino")"
+  local base="$(basename "$destino")"
+  local f
+  for f in "$padre/$base.backup-"*; do
+    if [ -e "$f" ]; then
+      restaurar_ultimo "$destino"
+      return 0
+    fi
+  done
+}
+
 for ruta in "${RUTAS[@]}"; do restaurar_ultimo "$ruta"; done
+for ruta in \
+  "$HOME/.config/opencode/cli.json" \
+  "$HOME/.config/opencode/package.json" \
+  "$HOME/.config/opencode/themes" \
+  "$HOME/.config/opencode/plugins"; do
+  restaurar_si_hay_respaldo "$ruta"
+done
 echo "settings.json intacto por diseno (revise sus claves)."
 echo "Respaldos restantes: ls -d ~/.claude/*.backup-* ~/.config/opencode/*.backup-*"
 echo ""
