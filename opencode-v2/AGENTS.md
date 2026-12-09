@@ -120,7 +120,8 @@ Cargue la skill con la herramienta `skill` por su id cuando la tarea calce.
 Consulte skill-registry.md como referencia. Si falta una skill en el registro
 y vive en `~/.claude/skills/<nombre>/SKILL.md`, léala con Read.
 
-- Trabajos académicos: skill `inacap` (DOCX formato INACAP), skill `sistematizacion-uc` (DOCX formato UC Trabajo Social personas mayores, Jara/Martinic/Cifuentes), skill `pptx`, skill `xlsx`, skill `pandoc`, skill `pdf`.
+- Trabajos académicos: skill `inacap` (DOCX formato INACAP), skill `informe-abpro` (DOCX sobre plantilla institucional ABPro con `gen.py`), skill `estilo-informes` (redacción impersonal del usuario, solo bajo pedido explícito o con `informe-abpro`), skill `profesor-experto-revisor` (revisión exhaustiva contra rúbrica con puntaje y feedback senior), skill `sistematizacion-uc` (DOCX formato UC Trabajo Social personas mayores, Jara/Martinic/Cifuentes), skill `pptx`, skill `xlsx`, skill `pandoc`, skill `pdf`.
+- Anti-IA para informes: skill `escritura-humana`, skill `humanizer`, skill `detector-ia`, skill `avoid-ai-writing`.
 - Verificación y depuración: skill `verificacion-final`, skill `depuracion-sistematica`.
 - Web y diseño: skill `diseno-frontend` (componente o pantalla aislada), skill `diseno-taste-frontend` (sitio empresa completo con direccion de arte y gate en navegador), skill `buen-gusto-diseno` (DESIGN.md para Stitch).
 - Redes Cisco: skill `redes-packet-tracer` (topologias Packet Tracer por MCP: OSPF, VLAN, DHCP, examenes .pka para CCNA; requiere uv + extension MCP-Control-Center y bloque packet-tracer activo en opencode.jsonc).

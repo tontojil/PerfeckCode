@@ -125,9 +125,9 @@ El primario `tonto-jil` orquesta. No implementa directo, delega con `Task` en pa
 ## Skills
 
 Usa la herramienta skill cuando la descripción calza. Las skills se descubren nativamente desde ~/.claude/skills y skills/ del proyecto. No uses Read manual.
-Claves para trabajos académicos: `informe-maestro` (informes largos de cualquier tema con calidad Diente Feliz), `inacap` (DOCX formato INACAP), `sistematizacion-uc` (DOCX formato UC Trabajo Social personas mayores, Jara/Martinic/Cifuentes), `pptx`, `xlsx`,
+Claves para trabajos académicos: `informe-maestro` (informes largos de cualquier tema con calidad Diente Feliz), `inacap` (DOCX formato INACAP), `informe-abpro` (DOCX sobre plantilla institucional ABPro con `gen.py`), `estilo-informes` (redacción impersonal del usuario, solo bajo pedido explícito o con `informe-abpro`), `profesor-experto-revisor` (evaluación milimétrica contra rúbrica con puntaje y feedback senior), `sistematizacion-uc` (DOCX formato UC Trabajo Social personas mayores, Jara/Martinic/Cifuentes), `pptx`, `xlsx`,
 `pandoc`, `pdf`, `depuracion-sistematica`, `verificacion-final`.
-Anti-IA para informes: `escritura-humana` (humanizar en español, rewrite/detect/edit, 2 pases), `detector-ia` (score local 0-100 + gate pass/warn/fail), base inglesa `avoid-ai-writing` (SKILL.md + references/patterns.md + detector/).
+Anti-IA para informes: `escritura-humana` (humanizar en español, rewrite/detect/edit, 2 pases), `humanizer` (eliminar 25 patrones estructurales de IA en prosa), `detector-ia` (score local 0-100 + gate pass/warn/fail), base inglesa `avoid-ai-writing` (SKILL.md + references/patterns.md + detector/).
 PDF que no se lee ("PDF parser FaaS call failed", "does not support pdf input"): usa `rescatar-pdf` (texto e imágenes con PyMuPDF local).
 Web: `diseno-frontend` (componente o pantalla aislada, referencia Anthropics) + `diseno-taste-frontend` (sitio empresa completo con direccion de arte y gate en navegador, referencia taste-skill v2.5.1) + `buen-gusto-diseno` (DESIGN.md para Stitch).
 Redes Cisco: `redes-packet-tracer` (topologias Packet Tracer por MCP: OSPF, VLAN, DHCP, examenes .pka para CCNA; requiere uv + extension MCP-Control-Center y bloque packet-tracer activo en opencode.jsonc).
