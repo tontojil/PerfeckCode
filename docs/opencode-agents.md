@@ -12,10 +12,10 @@ Sources:
 
 ## Catalog
 
-The distribution owns 33 agent identities:
+The distribution owns 34 agent identities:
 
 - One primary: `perfeck`.
-- 32 specialists with `mode: subagent`.
+- 33 specialists with `mode: subagent`.
 
 | Group | Agent IDs |
 |---|---|
@@ -26,6 +26,7 @@ The distribution owns 33 agent identities:
 | Documents and research | `redactor-tecnico`, `tutor-inacap`, `trabajo-social`, `humanizador-informes` |
 | Business | `estratega-ceo`, `estratega-marketing`, `representante-ventas`, `vendedor-redes`, `auditor-anuncios`, `finanzas-cfo`, `legal-cumplimiento`, `jefe-operaciones`, `exito-cliente`, `recursos-humanos` |
 | Local commerce and learning | `super-agente-sii`, `mentor-programacion` |
+| External delegation | `orquestador-gemini` |
 
 `perfeck` is the only primary and the configured `default_agent`. Its prompt is
 the source of truth for tone, clarification gates, review discipline and
@@ -85,7 +86,7 @@ backend inline and delegates only the frontend to `desarrollador-frontend`.
 | Command | Native targets | Notes |
 |---|---|---|
 | `/equipo-programacion` | `jefe-producto`, `arquitecto-backend`, `disenador-ui-ux`, `desarrollador-frontend`, `ingeniero-calidad-qa`, `depurador`, `revisor-codigo`, `auditor-seguridad`, `ingeniero-rendimiento` | Backend implementation stays with Perfeck |
-| `/equipo-informes` | `tutor-inacap`, `trabajo-social`, `analista-datos`, `redactor-tecnico`, `humanizador-informes` | Skills `inacap`, `sistematizacion-uc`, `pptx`, `xlsx` load inline with the `skill` tool |
+| `/equipo-informes` | `tutor-inacap`, `trabajo-social`, `analista-datos`, `redactor-tecnico`, `humanizador-informes` | Skills `inacap`, `informe-abpro`, `estilo-informes`, `profesor-experto-revisor`, `sistematizacion-uc`, `pptx`, `xlsx`, `escritura-humana`, `humanizer`, `detector-ia` load inline with the `skill` tool |
 | `/equipo-negocios` | `jefe-producto`, `estratega-ceo`, `analista-datos`, `finanzas-cfo`, `legal-cumplimiento`, `estratega-marketing`, `representante-ventas`, `vendedor-redes`, `auditor-anuncios`, `jefe-operaciones`, `exito-cliente`, `recursos-humanos` | No code writes |
 | `/equipo-sistemas` | `ingeniero-windows`, `ingeniero-linux`, `jefe-nube-propia`, `ingeniero-despliegue`, `ingeniero-observabilidad`, `ingeniero-rendimiento`, `auditor-seguridad`, `cazador-vulnerabilidades`, `super-agente-sii`, `mentor-programacion` | Destructive shell actions remain gated |
 
@@ -124,7 +125,7 @@ model. A subagent inherits the parent model unless the user configures one.
 
 `opencode-v2/opencode.jsonc` is the source permission template:
 
-- The `task` map starts with `"*": "deny"` and allows exactly the 32
+- The `task` map starts with `"*": "deny"` and allows exactly the 33
   subagent-mode IDs. Last matching rule wins.
 - `question` is allowed for the primary.
 - Read and edit rules still ask before touching secrets, keys and environment
@@ -155,7 +156,7 @@ bun test opencode-v2/tests
 
 `opencode-v2/tests/agents.test.ts` verifies:
 
-- the exact 33-agent catalog and one-primary/32-subagent mode split;
+- the exact 34-agent catalog and one-primary/33-subagent mode split;
 - every command `agent` field and every `subagent` target resolves;
 - the source allowlist matches the subagent catalog while retaining `task`;
 - no V1 `Task` delegation wording remains in the changed prompts;

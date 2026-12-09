@@ -4,10 +4,10 @@ Catalogo central de skills para Claude Code. Las skills se auto-descubren desde
 `~/.claude/skills/` (cada una con su `SKILL.md`). Esta tabla es la referencia rapida:
 escanea triggers ANTES de codear y aplica la skill que calce.
 
-- **Total skills:** 107 (83 base + 24 contrib)
+- **Total skills:** 111 (87 base + 24 contrib)
 - **Fuente:** `~/.claude/skills/` (base en raiz, nuevas en `skills/contrib/`)
 - **Invocacion:** Claude carga la skill por su `name` del frontmatter cuando el contexto calza.
-- **Ultima sync:** 2026-11-30
+- **Ultima sync:** 2026-12-09
 
 ---
 
@@ -94,12 +94,16 @@ escanea triggers ANTES de codear y aplica la skill que calce.
 | `pptx` | Cualquier .pptx: decks, slides, presentaciones. |
 | `xlsx` | Cualquier planilla .xlsx/.xlsm/.csv/.tsv como input/output. |
 | `inacap` | DOCX academico formato INACAP (python-docx) + Anexo 7.0, indices TOC automaticos con `\h` y actualizacion con Word (`actualizar_word.ps1`). |
+| `informe-abpro` | DOCX academico sobre plantilla institucional INACAP ABPro (portada, I./II., TOC via `gen.py`, APA 7, mapeo rubrica-secciones). |
+| `estilo-informes` | Redaccion impersonal en español del usuario (solo bajo pedido explicito o via `informe-abpro`). |
+| `profesor-experto-revisor` | Evaluacion y revision milimetrica de informes contra rubrica con puntaje y feedback senior. |
 | `informe-maestro` | Sistema definitivo informes largos CUALQUIER tema con nota maxima: densidad, codigos D/F/CU/CA/K/S/R, formulas, limites, APA 7. |
 | `sistematizacion-uc` | Sistematizacion UC Trabajo Social personas mayores, plan accion, Jara/Martinic/Cifuentes, formato UC APA 7. |
 | `pdf` | Manipular PDFs: unir, dividir, OCR, tablas, formularios. |
 | `rescatar-pdf` | Rescatar PDFs que el lector nativo no puede abrir ("PDF parser FaaS call failed"): extrae texto e imágenes con PyMuPDF local. |
 | `avoid-ai-writing` | Base inglesa anti-IA (conorbronsdon, MIT): SKILL.md + references/patterns.md + detector local 0-100. Usar en textos en ingles. |
 | `escritura-humana` | Humanizar informes en español: rewrite/detect/edit, 2 pases, Tiers ES, sin inventar datos, compatible informe-maestro/inacap. |
+| `humanizer` | Eliminar 25 patrones estructurales de IA (contrastes no-X-sino-Y, cierres de una linea, triadas, rayas, relleno) respetando voz y datos. |
 | `detector-ia` | Auditar con score local 0-100 + checklist español 12 puntos + gate pass/warn/fail antes de entregar. |
 
 ## Core & Workflow

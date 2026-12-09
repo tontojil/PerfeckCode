@@ -86,10 +86,10 @@ Write-Host "Repositorio: $Repo"
 Write-Host ""
 
 # 1. Conteos esperados de la estructura dual.
-Verificar-Skills 80
-Verificar-Conteo "opencode-v1/agents" "$Repo\opencode-v1\agents" 33
-Verificar-Conteo "opencode-v2/agents" "$Repo\opencode-v2\agents" 33
-Verificar-Conteo "claude-agents" "$Repo\claude-agents" 33
+Verificar-Skills 87
+Verificar-Conteo "opencode-v1/agents" "$Repo\opencode-v1\agents" 34
+Verificar-Conteo "opencode-v2/agents" "$Repo\opencode-v2\agents" 34
+Verificar-Conteo "claude-agents" "$Repo\claude-agents" 34
 Verificar-Conteo "opencode-v1/commands" "$Repo\opencode-v1\commands" 6
 Verificar-Conteo "opencode-v2/commands" "$Repo\opencode-v2\commands" 6
 Verificar-Conteo "claude-commands" "$Repo\claude-commands" 4

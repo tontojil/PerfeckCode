@@ -31,7 +31,7 @@ Si no está instalado: `python -m pip install pymupdf`.
 Con el script incluido en esta skill:
 
 ```powershell
-python "C:\Users\Pablo\.claude\skills\rescatar-pdf\extraer_pdf.py" "C:\ruta\informe.pdf"
+python "C:\Users\...\.claude\skills\rescatar-pdf\extraer_pdf.py" "C:\ruta\informe.pdf"
 ```
 
 Genera `informe.txt` en UTF-8, con marcadores `===== PAGINA N =====` y el total de páginas. Referencia real: un informe de 124 páginas y 8 MB produjo cerca de 200 KB de texto en segundos.
@@ -60,7 +60,7 @@ El `.txt` puede pasar de 2.000 líneas: léalo con Read usando `offset` y `limit
 Para diagramas, capturas o tablas que importan por lo gráfico, renderice solo esas páginas y léalas como imagen. La lectura de imágenes sí funciona aunque el PDF no se pueda parsear:
 
 ```powershell
-python "C:\Users\Pablo\.claude\skills\rescatar-pdf\extraer_pdf.py" "C:\ruta\informe.pdf" --paginas 116-119,124 --imgs "C:\temp\paginas" --zoom 1.5
+python "C:\Users\...\.claude\skills\rescatar-pdf\extraer_pdf.py" "C:\ruta\informe.pdf" --paginas 116-119,124 --imgs "C:\temp\paginas" --zoom 1.5
 ```
 
 Luego lea `pag_116.jpg`, `pag_117.jpg`, etc. con Read. Zoom recomendado: 1.2-1.5 para la página completa; 3-4 para una zona (con `clip` de PyMuPDF si hace falta recortar).

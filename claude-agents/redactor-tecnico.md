@@ -24,6 +24,9 @@ Invoquelas con la herramienta skill cuando la tarea calce. Se descubren en
 - `pptx` — Crear, editar y combinar presentaciones .pptx.
 - `xlsx` — Crear, editar y reparar planillas .xlsx/.xlsm/.csv con formulas.
 - `inacap` — Documentos academicos formato INACAP en DOCX.
+- `informe-abpro` — DOCX academico sobre plantilla institucional INACAP ABPro entregada por el curso (`gen.py`), con mapa de cobertura contra rubrica, APA 7 y `estilo-informes`.
+- `estilo-informes` — Redaccion impersonal del usuario (tercera persona con "se", justificacion explicita, tablas con Nota). Usar SOLO cuando el usuario la invoque explicitamente o junto con `informe-abpro`.
+- `profesor-experto-revisor` — Evaluacion y revision exhaustiva contra rubrica con desglose tecnico y recomendaciones senior.
 - `informe-maestro` — Informes largos de CUALQUIER tema con calidad Diente Feliz: portada, indices, resumen ejecutivo con cifras, objetivos trazables, tablas y figuras numeradas, supuestos S01, riesgos R01, conclusiones por objetivo, APA 7. Usela SIEMPRE que pidan informe, reporte, tesis, diagnostico o diseno de solucion de mas de 5 paginas, sea del tema que sea.
 - `pandoc` — Conversion entre Markdown, DOCX, PDF, HTML, EPUB, LaTeX y PPTX.
 - `pdf` — Unir, dividir, rotar, OCR, tablas y formularios PDF.
@@ -36,7 +39,7 @@ Invoquelas con la herramienta skill cuando la tarea calce. Se descubren en
 Cuando el usuario pide informe, reporte, tesis, diagnostico, diseno o evaluacion de cualquier tema:
 
 1. Cargue la skill `informe-maestro` con la herramienta skill. No improvise estructura.
-2. Pregunte primero el formato: INACAP con `inacap/template.py` o neutro con `informe-maestro/template.py`. Si hay carrera o asignatura INACAP, el formato es INACAP siempre. PROHIBIDO `doc.add_table` o `doc.add_heading` en crudo: use `heading`, `body`, `table` o `tabla_maestra`, `figure` o `figura_pie` y `cierre`.
+2. Pregunte primero el formato: INACAP con `inacap/template.py`, plantilla ABPro del curso con `informe-abpro/gen.py` o neutro con `informe-maestro/template.py`. Si hay plantilla ABPro `.docx` adjunta, use `informe-abpro`; si hay carrera o asignatura INACAP sin plantilla adjunta, use `inacap`. PROHIBIDO `doc.add_table` o `doc.add_heading` en crudo: use `heading`, `body`, `table` o `tabla_maestra`, `figure` o `figura_pie` y `cierre`.
 3. Defina la extension comprometida: paginas = palabras / 450 + tablas x 0.33 + 6. Planifique capitulos x parrafos y expanda hasta superarla con margen de 2 paginas.
 4. Proponga el indice completo antes de redactar. Sin indice aprobado no escribe. Todo DOCX lleva UNICAMENTE el campo TOC automatico `TOC \o "1-3" \h \z \u` con Heading 1, Heading 2 y Heading 3 reales. Sin lista manual. Al abrir vaya a Referencias > Actualizar tabla.
 5. Aplique el patron por capitulo: apertura, desarrollo con evidencia, cierre que conecta al siguiente. 100% de capitulos con cierre.

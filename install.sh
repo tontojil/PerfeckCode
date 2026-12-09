@@ -60,6 +60,7 @@ instalar_archivo "$SRC_OPENCODE/AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
 instalar_archivo "$SRC_OPENCODE/opencode.jsonc" "$HOME/.config/opencode/opencode.jsonc"
 if [ "$VERSION" = "V2" ]; then
   if [ -f "$SRC_OPENCODE/cli.json" ]; then instalar_archivo "$SRC_OPENCODE/cli.json" "$HOME/.config/opencode/cli.json"; fi
+  if [ -f "$SRC_OPENCODE/package.json" ]; then instalar_archivo "$SRC_OPENCODE/package.json" "$HOME/.config/opencode/package.json"; fi
   if [ -d "$SRC_OPENCODE/themes" ]; then instalar_dir "$SRC_OPENCODE/themes" "$HOME/.config/opencode/themes"; fi
   if [ -d "$SRC_OPENCODE/plugins" ]; then instalar_dir "$SRC_OPENCODE/plugins" "$HOME/.config/opencode/plugins"; fi
 fi

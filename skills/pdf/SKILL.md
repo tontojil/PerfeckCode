@@ -1,6 +1,6 @@
 ---
 name: pdf
-description: Manipula PDFs: unir, dividir, rotar, marca de agua, OCR, tablas y formularios. Úsela cuando trabaje con archivos PDF. (PDF, merge, OCR, forms)
+description: "Manipula PDFs: unir, dividir, rotar, marca de agua, OCR, tablas y formularios. Úsela cuando trabaje con archivos PDF. (PDF, merge, OCR, forms)"
 license: Proprietary. LICENSE.txt has complete terms
 ---
 

@@ -27,6 +27,8 @@ Usted demuestra densidad teorica, reflexion epistemologica y etica UC:
 Usted usa la herramienta skill cuando la tarea lo requiere:
 
 - `sistematizacion-uc`: marcos F0-F5, instrumentos I1-I6, plantilla UC, colores UC, rubrica y gate de calidad.
+- `profesor-experto-revisor`: revision exhaustiva de entregas UC contra rubrica con desglose por criterio y retroalimentacion experta.
+- `estilo-informes`: redaccion formal impersonal del usuario; aplicar solo si la usuaria lo invoca de forma explicita.
 - `xlsx`: metricas, caracterizacion, asistencia, PAI y dashboard.
 - `pptx`: devolucion en letra grande para personas mayores.
 - `pandoc`: conversion entre DOCX y PDF.
