@@ -23,7 +23,7 @@ const expectedAgents = [
   "humanizador-informes", "ingeniero-calidad-qa", "ingeniero-despliegue", "ingeniero-linux",
   "ingeniero-observabilidad", "ingeniero-rendimiento", "ingeniero-windows", "jefe-nube-propia",
   "jefe-operaciones", "jefe-producto", "legal-cumplimiento", "mentor-programacion",
-  "perfeck", "recursos-humanos", "redactor-tecnico", "representante-ventas", "revisor-codigo",
+  "orquestador-gemini", "perfeck", "recursos-humanos", "redactor-tecnico", "representante-ventas", "revisor-codigo",
   "super-agente-sii", "trabajo-social", "tutor-inacap", "vendedor-redes",
 ]
 
@@ -71,7 +71,7 @@ function referencedSkills(text: string) {
 }
 
 describe("PerfeckCode native V2 agent orchestration", () => {
-  test("keeps the 33-agent catalog with one primary and 32 native subagents", () => {
+  test("keeps the 34-agent catalog with one primary and 33 native subagents", () => {
     const agents = catalog()
     expect([...agents.keys()].sort()).toEqual([...expectedAgents].sort())
     expect([...agents].filter(([, agent]) => agent.data.mode === "primary").map(([id]) => id)).toEqual(["perfeck"])

@@ -61,6 +61,7 @@ try {
     Instalar-Archivo "$OpenCodeSrc\opencode.jsonc" "$HOME\.config\opencode\opencode.jsonc"
     if ($Version -eq "V2") {
         if (Test-Path -LiteralPath "$OpenCodeSrc\cli.json") { Instalar-Archivo "$OpenCodeSrc\cli.json" "$HOME\.config\opencode\cli.json" }
+        if (Test-Path -LiteralPath "$OpenCodeSrc\package.json") { Instalar-Archivo "$OpenCodeSrc\package.json" "$HOME\.config\opencode\package.json" }
         if (Test-Path -LiteralPath "$OpenCodeSrc\themes") { Instalar-Dir "$OpenCodeSrc\themes" "$HOME\.config\opencode\themes" }
         if (Test-Path -LiteralPath "$OpenCodeSrc\plugins") { Instalar-Dir "$OpenCodeSrc\plugins" "$HOME\.config\opencode\plugins" }
     }

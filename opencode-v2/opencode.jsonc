@@ -52,7 +52,7 @@
   // Los 17 agentes restantes heredan el global y solo ven context7.
   // No toca la clave "agent" (singular) de perfeck que ya existe abajo.
   "agents": {
-    "tonto-jil": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
+    "perfeck": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
     "ingeniero-windows": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
     "ingeniero-linux": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
     "ingeniero-despliegue": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
@@ -127,7 +127,7 @@
   // de permisos de subagent en V2). La clave V1 `task` se mantiene como
   // plantilla: el instalador la traduce a la accion nativa `subagent`; no la
   // renombre a mano. perfeck solo delega a especialistas propios, y esta lista
-  // debe coincidir con los 32 agentes mode: subagent de opencode/agents/*.md.
+  // debe coincidir con los 33 agentes mode: subagent de opencode-v2/agents/*.md.
   // Sin esto OpenCode 2 puede rutear a los subagentes built-in explore/general
   // que no tienen skill tool. Ultima regla coincidente gana: "*" deny primero.
   "agent": {
@@ -160,6 +160,7 @@
           "jefe-producto": "allow",
           "legal-cumplimiento": "allow",
           "mentor-programacion": "allow",
+          "orquestador-gemini": "allow",
           "recursos-humanos": "allow",
           "redactor-tecnico": "allow",
           "representante-ventas": "allow",

@@ -9,16 +9,28 @@ function permissions(input = {}) {
       .map(([resource, effect]) => ({ action: action(name), resource, effect })))
 }
 
+function mergeAgents(v2Agents = {}, legacyAgents = {}) {
+  const result = {}
+  for (const [name, value] of Object.entries(v2Agents)) {
+    result[name] = { ...value, permissions: [...(value.permissions ?? [])] }
+  }
+  for (const [name, value] of Object.entries(legacyAgents)) {
+    const existing = result[name]?.permissions ?? []
+    result[name] = { ...(result[name] ?? {}), permissions: [...permissions(value.permission), ...existing] }
+  }
+  return result
+}
+
 // Conserva las reglas existentes; solo traduce sus nombres a la API V2.
 export function nativeConfig(legacy) {
+  const mcp = legacy.mcp && Object.hasOwn(legacy.mcp, "servers") ? legacy.mcp : { servers: legacy.mcp ?? {} }
   return {
     $schema: "https://opencode.ai/config.json",
     formatter: legacy.formatter,
     default_agent: legacy.default_agent,
-    mcp: { servers: legacy.mcp },
-    permissions: permissions(legacy.permission),
-    agents: Object.fromEntries(Object.entries(legacy.agent ?? {}).map(([name, value]) =>
-      [name, { permissions: permissions(value.permission) }])),
+    mcp,
+    permissions: [...permissions(legacy.permission), ...(Array.isArray(legacy.permissions) ? legacy.permissions : [])],
+    agents: mergeAgents(legacy.agents, legacy.agent),
     experimental: { todo: true },
   }
 }
