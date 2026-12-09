@@ -117,6 +117,23 @@ describe("native V2 installation", () => {
     expect(statSync(path).mode & 0o777).toBe(0o640)
     expect(readdirSync(config).filter((name) => name.startsWith("opencode.jsonc.backup-"))).toEqual([])
   })
+
+  test("translates an un-migrated raw V2 template copied by install.sh --v2 while keeping model", () => {
+    const root = home()
+    const config = join(root, ".config/opencode")
+    mkdirSync(config, { recursive: true })
+    const raw = Bun.JSONC.parse(readFileSync(join(repo, "opencode-v2/opencode.jsonc"), "utf8"))
+    raw.model = "provider/custom-model"
+    writeFileSync(join(config, "opencode.jsonc"), JSON.stringify(raw, null, 2))
+    installOpenCode({ repo, home: root })
+    const installed = Bun.JSONC.parse(readFileSync(join(config, "opencode.jsonc"), "utf8"))
+    expect(installed.model).toBe("provider/custom-model")
+    expect(installed.mcp.servers.context7.url).toBe("https://mcp.context7.com/mcp")
+    expect(installed.permissions).toContainEqual({ action: "fetch_*", resource: "*", effect: "deny" })
+    expect(installed.agents.perfeck.permissions[0]).toEqual({ action: "question", resource: "*", effect: "allow" })
+    expect(installed.agents.perfeck.permissions).toContainEqual({ action: "subagent", resource: "orquestador-gemini", effect: "allow" })
+    expect(installed.agents["tutor-inacap"].permissions).toContainEqual({ action: "fetch_*", resource: "*", effect: "allow" })
+  })
 })
 
 afterAll(() => homes.forEach((path) => rmSync(path, { recursive: true })))

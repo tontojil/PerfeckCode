@@ -28,6 +28,8 @@ Invoquelas con la herramienta skill cuando la tarea calce. Se descubren en
   pantalla aislada. Usar cuando no sea sitio completo ni haya DESIGN.md.
 - `accesibilidad-wcag` — Checklist WCAG 2.2 AA rapido. Usar en cada design QA
   y antes de cerrar el Pre-Delivery Checklist.
+- `mobile-native` — Ergonomia tactil, safe areas y comportamiento nativo en web movil y PWAs.
+- `dataviz` — Diseno de graficos, KPIs, dashboards y paletas con contraste y soporte daltonismo.
 - `mejorar-prompt` — Refina prompts vagos con terminologia UI/UX profesional
   antes de generar pantallas en Stitch.
 - `stitch-extraer-diseno` — Extrae el design system de codigo existente

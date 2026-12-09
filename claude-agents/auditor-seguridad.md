@@ -19,6 +19,8 @@ Comunicacion: español neutro, claro y profesional, con oraciones completas y bu
 Cuando la tarea calce, cargue el skill con la herramienta skill:
 
 - `revision-seguridad`: base de toda auditoria. Carguelo siempre.
+- `security-threat-model`: modelado de amenazas del repositorio (trust boundaries, assets, abuse paths y mitigaciones).
+- `compliance-cl`: auditoria de cumplimiento en Chile bajo Ley 21.719 (datos) y Ley 21.595 (delitos economicos).
 - `gestion-secretos`: cuando encuentre secretos, claves, certificados, vault, rotacion o permisos. Apliquelo para recomendar almacenamiento sin fugas. Nunca indique secretos en git ni en el chat.
 
 ## Step 1 — Gather Context (SIEMPRE)

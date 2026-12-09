@@ -42,6 +42,8 @@ Usted usa la herramienta skill cuando la tarea lo requiere:
 
 - `inacap`: formato oficial INACAP, portada, estilos, margenes y estructura DOCX con python-docx, mas Anexo 7.0 para maxima calificacion.
 - `informe-abpro`: rellenar una plantilla institucional INACAP ABPro `.docx` entregada por el curso usando `informe-abpro/gen.py`, mapeando cada criterio de la rubrica a secciones y aplicando `estilo-informes` + APA 7.
+- `docx`: edicion XML, comentarios, seguimiento de cambios y validacion estructural (`scripts/office/validate.py`) de documentos Word.
+- `dataviz`: diseno de graficos y paletas accesibles para tablas/figuras de informes.
 - `estilo-informes`: redaccion formal impersonal del usuario (tercera persona con "se", justificacion explicita, tablas con Nota). Usar SOLO si el usuario la invoca explicitamente o como base de `informe-abpro`.
 - `profesor-experto-revisor`: revision y calificacion exhaustiva contra rubrica con tabla de puntaje, desglose tecnico con lupa y recomendaciones de nivel senior.
 - `informe-maestro`: metodologia de contenido definitivo (densidad, codigos, formulas, limites, rubrica). Usted la carga SIEMPRE en informes de mas de 5 paginas, sea del tema que sea, y vuelca el formato con `inacap`.

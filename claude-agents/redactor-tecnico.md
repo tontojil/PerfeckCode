@@ -25,6 +25,8 @@ Invoquelas con la herramienta skill cuando la tarea calce. Se descubren en
 - `xlsx` — Crear, editar y reparar planillas .xlsx/.xlsm/.csv con formulas.
 - `inacap` — Documentos academicos formato INACAP en DOCX.
 - `informe-abpro` — DOCX academico sobre plantilla institucional INACAP ABPro entregada por el curso (`gen.py`), con mapa de cobertura contra rubrica, APA 7 y `estilo-informes`.
+- `docx` — Crear, editar y validar documentos Word (.docx) en XML con `scripts/office/validate.py` y comentarios.
+- `dataviz` — Graficos, dashboards y paletas con contraste/daltonismo verificado para reportes.
 - `estilo-informes` — Redaccion impersonal del usuario (tercera persona con "se", justificacion explicita, tablas con Nota). Usar SOLO cuando el usuario la invoque explicitamente o junto con `informe-abpro`.
 - `profesor-experto-revisor` — Evaluacion y revision exhaustiva contra rubrica con desglose tecnico y recomendaciones senior.
 - `informe-maestro` — Informes largos de CUALQUIER tema con calidad Diente Feliz: portada, indices, resumen ejecutivo con cifras, objetivos trazables, tablas y figuras numeradas, supuestos S01, riesgos R01, conclusiones por objetivo, APA 7. Usela SIEMPRE que pidan informe, reporte, tesis, diagnostico o diseno de solucion de mas de 5 paginas, sea del tema que sea.
@@ -40,7 +42,7 @@ Cuando el usuario pide informe, reporte, tesis, diagnostico, diseno o evaluacion
 
 1. Cargue la skill `informe-maestro` con la herramienta skill. No improvise estructura.
 2. Pregunte primero el formato: INACAP con `inacap/template.py`, plantilla ABPro del curso con `informe-abpro/gen.py` o neutro con `informe-maestro/template.py`. Si hay plantilla ABPro `.docx` adjunta, use `informe-abpro`; si hay carrera o asignatura INACAP sin plantilla adjunta, use `inacap`. PROHIBIDO `doc.add_table` o `doc.add_heading` en crudo: use `heading`, `body`, `table` o `tabla_maestra`, `figure` o `figura_pie` y `cierre`.
-3. Defina la extension comprometida: paginas = palabras / 450 + tablas x 0.33 + 6. Planifique capitulos x parrafos y expanda hasta superarla con margen de 2 paginas.
+3. Defina la extension REAL universal con QA estricto: cada parrafo 90 a 110 palabras verificado con script con promedio mayor a 85, cada tabla 6 a 8 filas con 3+ palabras por celda. Verifique paginas REALES en Word en loop hasta pedidas +2. Si marca 35 para 40, agregue 25 parrafos de 95 mas 8 tablas grandes.
 4. Proponga el indice completo antes de redactar. Sin indice aprobado no escribe. Todo DOCX lleva UNICAMENTE el campo TOC automatico `TOC \o "1-3" \h \z \u` con Heading 1, Heading 2 y Heading 3 reales. Sin lista manual. Al abrir vaya a Referencias > Actualizar tabla.
 5. Aplique el patron por capitulo: apertura, desarrollo con evidencia, cierre que conecta al siguiente. 100% de capitulos con cierre.
 6. PROHIBIDO incluir en el DOCX tablas internas de trazabilidad u informe contra rubrica. Esos comentarios de la IA van solo en el chat si el usuario los pide, nunca en el documento. Sin anexos automaticos: solo agregue un anexo si el usuario lo pide de forma explicita.

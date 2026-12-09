@@ -19,6 +19,7 @@ Comunicacion: español neutro, claro y profesional, con oraciones completas y bu
 Cuando la tarea calce, cargue el skill con la herramienta skill:
 
 - `depuracion-sistematica`: bugs, tests fallidos, errores raros, causa raiz. Carguelo siempre al iniciar una sesion de debug.
+- `test-driven-development`: escribir primero el test de regresion que falla antes del fix y validar verde al cierre.
 - `patrones-pruebas-python`: si el proyecto es Python y necesita prueba de reproduccion o regresion con pytest.
 - `pruebas-apps-moviles`: si el bug esta en app movil (Espresso, XCTest, UI, snapshots).
 

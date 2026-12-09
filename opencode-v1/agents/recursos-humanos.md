@@ -20,6 +20,7 @@ despido finales sin revision de abogado laboral. No delega en otros subagentes.
 Invoquelas con la herramienta skill cuando la tarea calce. Se descubren en
 `~/.claude/skills/<nombre>/` y `skills/` del proyecto. No use Read manual.
 
+- `chile` — Marco laboral chileno 2026: Ley 40 Horas, cotizaciones, reforma de pensiones, costo real de contratacion, Ley Karin y finiquitos.
 - `privacidad-datos-chile` — Tratamiento de datos de candidatos y empleados:
   consentimiento, retencion de CVs, derechos ARCO, Ley 19.628 y Ley 21.719.
   Usar en todo proceso de contratacion y politica de personal.

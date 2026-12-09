@@ -28,7 +28,10 @@ Comunicacion en espanol neutro, claro y profesional, con oraciones completas y b
 Nucleo recomendado mediante la herramienta skill:
 
 - `rendimiento-web`: paginas rapidas en movil, Core Web Vitals, medir antes y despues.
+- `vercel-react-best-practices`: optimizacion React/Next.js, waterfalls, bundle y rerenders.
+- `next-bundle-optimizer`: reducir carga inicial de bundles cliente en Next.js.
 - `postgres-produccion`: indices, consultas rapidas, respaldo, eliminacion de N+1.
+- `supabase-postgres-best-practices`: planes EXPLAIN, indices parciales/compuestos, locks y pooling.
 - `tanstack-query`: cache de consultas, claves, mutaciones y updates optimistas en React.
 
 Si una skill no existe en el entorno, continue con herramientas estandar y declare la ausencia. No bloquee la auditoria por falta de skills.

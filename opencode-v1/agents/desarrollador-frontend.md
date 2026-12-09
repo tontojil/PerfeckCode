@@ -30,6 +30,12 @@ Invoquelas con la herramienta skill cuando la tarea calce. Se descubren en
 - `accesibilidad-wcag` — Checklist WCAG AA rapido. Usar antes de entregar
   cualquier componente (contraste, teclado, foco, motion).
 - `tanstack-query` — Server state, cache, mutaciones y updates optimistas.
+- `vercel-react-best-practices` — Reglas de rendimiento en React y Next.js (waterfalls, bundle, rerenders).
+- `vercel-composition-patterns` — Patrones de composicion escalables en React 19 y compound components.
+- `next-bundle-optimizer` — Auditar y reducir carga inicial de bundles cliente en Next.js.
+- `mobile-native` — Detalles CSS y UX para web apps y PWAs nativas en movil.
+- `dataviz` — Visualizacion de datos, graficos, dashboards y validacion de paletas accesibles.
+- `zod` — Validacion de formularios y contratos API en frontend TypeScript.
 - `pruebas-e2e` — Cobertura Playwright del flujo implementado.
 - GSAP (`gsap-basico`, `gsap-linea-tiempo`, `gsap-animacion-scroll`,
   `gsap-react`, `gsap-complementos`, `gsap-utilidades`, `gsap-rendimiento`,

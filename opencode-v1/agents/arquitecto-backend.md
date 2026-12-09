@@ -99,6 +99,8 @@ Nucleo permanente (4). Uselas cuando la tarea calce mediante la herramienta skil
 - `diseno-api`: contratos REST, codigos de estado, paginacion, errores, versionado.
 - `migraciones-base-datos`: migraciones seguras sin caidas, compatibles hacia atras, con rollback.
 - `postgres-produccion`: modelado, indices, consultas rapidas, respaldo, sin N+1.
+- `supabase-postgres-best-practices`: esquema Postgres, RLS, locks, pgvector, paginacion y EXPLAIN.
+- `zod`: validacion de contratos y esquemas en fronteras de entrada/salida en TypeScript.
 - `experto-docker`: contenedores y compose para entornos reproducibles de backend.
 
 Bajo demanda (no cargar por defecto, solo si el stack lo exige):
