@@ -38,6 +38,11 @@ try {
 } finally {
     if (Test-Path -LiteralPath $BinDir) {
         try { Remove-Item -LiteralPath $BinDir -Recurse -Force -ErrorAction Stop }
-        catch { Write-Warning "No se pudo eliminar el temporal $BinDir : $($_.Exception.Message)" }
+        catch {
+            # Reintento único tras pausa breve (antivirus/indexador reteniendo el .exe).
+            Start-Sleep -Seconds 1
+            try { Remove-Item -LiteralPath $BinDir -Recurse -Force -ErrorAction Stop }
+            catch { Write-Warning "No se pudo eliminar el temporal $BinDir : $($_.Exception.Message). Está cubierto por .gitignore; bórrelo manualmente." }
+        }
     }
 }

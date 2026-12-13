@@ -58,12 +58,12 @@ export function installOpenCode({ repo, home = homedir(), configDir = join(home,
   if (!existsSync(join(repo, "internal/assets/opencode"))) {
     throw new Error(`Cannot resolve repository root from ${repo}: internal/assets/opencode not found. Run from the PerfeckCode tree.`)
   }
-  // Modo dual: la fuente V2 vive en internal/assets/opencode/v2/; V1 como fallback.
-  const v2 = join(repo, "internal/assets/opencode/v2")
-  const v1 = join(repo, "internal/assets/opencode/v1")
-  const source = existsSync(v2) ? v2 : v1
-  if (!existsSync(source)) {
-    throw new Error(`Cannot resolve a valid source under ${repo}: neither internal/assets/opencode/v2 nor internal/assets/opencode/v1 exists.`)
+  // installOpenCode requiere activos exclusivos de V2 (cli.json,
+  // plugins/perfeckcode, themes/perfeckcode.json): V1 no es un origen
+  // válido, así que no hay fallback silencioso.
+  const source = join(repo, "internal/assets/opencode/v2")
+  if (!existsSync(join(source, "cli.json"))) {
+    throw new Error(`Cannot resolve V2 assets under ${repo}: internal/assets/opencode/v2 is incomplete (cli.json missing).`)
   }
   const cliPath = join(configDir, "cli.json")
   const prior = existsSync(cliPath) ? JSON.parse(readFileSync(cliPath, "utf8")) : {}

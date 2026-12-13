@@ -39,7 +39,10 @@ if ! "$BIN_DIR/.exec-test" 2>/dev/null; then
   exit 1
 fi
 rm -f "$BIN_DIR/.exec-test"
-(cd "$REPO" && go build -o "$BIN" ./cmd/perfeckcode)
+if ! (cd "$REPO" && go build -o "$BIN" ./cmd/perfeckcode); then
+  echo "ERROR: 'go build' fallo; revise la salida anterior." >&2
+  exit 1
+fi
 if [ -n "$HOME_ARG" ]; then
   "$BIN" install --version "$VERSION" --home "$HOME_ARG"
 else
