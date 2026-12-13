@@ -101,10 +101,9 @@ Write-Host ""
 # El patron exige letra, digito, guion o subrayado tras Users/, por lo que
 # el ejemplo documentado C:/Users/... (con puntos) no se cuenta como fuga.
 $PatronUsuario = 'C:[\\/]Users[\\/]+[A-Za-z0-9_-]+'
-# docs/ ya se escanea recursivo; FLUJO se lista explícito por paridad con
-# reportes históricos (vive en docs/FLUJO-TRABAJO.md, verificado).
+# docs/ se escanea recursivo (incluye FLUJO-TRABAJO.md): sin entrada duplicada.
 $RutasTexto = @("$Repo\internal\assets\opencode", "$Repo\docs",
-    "$Repo\README.md", "$Repo\docs\FLUJO-TRABAJO.md")
+    "$Repo\README.md")
 $Fugas = @()
 foreach ($Ruta in $RutasTexto) {
     if (-not (Test-Path -LiteralPath $Ruta)) {

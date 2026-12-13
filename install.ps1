@@ -17,12 +17,13 @@ if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
 # bloquear ejecuciones desde directorios de usuario. La carpeta se borra al salir.
 $BinDir = Join-Path $Repo (".perfeckcode-bin-" + [guid]::NewGuid().ToString("N"))
 try {
-    New-Item -ItemType Directory -Path $BinDir -Force -ErrorAction Stop | Out-Null
+    # CreateDirectory (.NET): sin interpretación de comodines de -Path.
+    [System.IO.Directory]::CreateDirectory($BinDir) | Out-Null
 } catch {
     # Repo de solo lectura: fallback a %TEMP% (si existe) con aviso claro.
     if (-not $env:TEMP) { throw "No se pudo crear el temporal bajo el repo ni hay TEMP disponible: $($_.Exception.Message)" }
     $BinDir = Join-Path $env:TEMP ("perfeckcode-bin-" + [guid]::NewGuid().ToString("N"))
-    New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
+    [System.IO.Directory]::CreateDirectory($BinDir) | Out-Null
 }
 $Bin = Join-Path $BinDir "perfeckcode.exe"
 try {

@@ -29,7 +29,7 @@ fi
 # con noexec y la ejecución posterior fallaría sin mensaje claro.
 BIN_DIR="$(mktemp -d "$REPO/.perfeckcode-bin.XXXXXX" 2>/dev/null || mktemp -d "${TMPDIR:-/tmp}/perfeckcode-bin.XXXXXX")"
 BIN="$BIN_DIR/perfeckcode"
-trap 'case "${BIN_DIR:-}" in "$REPO"/.perfeckcode-bin.*|"${TMPDIR:-/tmp}"/perfeckcode-bin.*) [ -d "$BIN_DIR" ] && rm -rf "$BIN_DIR" ;; esac' EXIT
+trap 'case "${BIN_DIR:-}" in "$REPO"/.perfeckcode-bin.*|"${TMPDIR:-/tmp}"/perfeckcode-bin.*) [ -d "$BIN_DIR" ] && rm -rf "$BIN_DIR" ;; esac; true' EXIT
 # El dir elegido debe ser ejecutable (un /tmp con noexec daría Permission
 # denied al correr el binario): se prueba con un script trivial.
 printf '#!/bin/sh\nexit 0\n' > "$BIN_DIR/.exec-test"

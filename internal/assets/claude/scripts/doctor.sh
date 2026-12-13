@@ -4,6 +4,7 @@
 # Uso: bash internal/assets/claude/scripts/doctor.sh
 # Equivalente sin binario de `perfeckcode doctor`. Solo lee el repositorio.
 set -u
+set -o pipefail
 FALLOS=0
 SRC="${BASH_SOURCE[0]:-$0}"
 # Este script vive en internal/assets/claude/scripts/: el repo es 4 niveles arriba.
@@ -95,7 +96,8 @@ echo ""
 # el ejemplo documentado C:/Users/... (con puntos) no se cuenta como fuga.
 PATRON='C:[\\/]Users[\\/]+[A-Za-z0-9_-]+'
 FUGAS=""
-for ruta in "$REPO/internal/assets/opencode" "$REPO/docs" "$REPO/README.md" "$REPO/docs/FLUJO-TRABAJO.md"; do
+# docs/ se recorre recursivo (incluye FLUJO-TRABAJO.md): sin entrada duplicada.
+for ruta in "$REPO/internal/assets/opencode" "$REPO/docs" "$REPO/README.md"; do
 	if [ ! -e "$ruta" ]; then
 		anotar_fallo "ruta a revisar no existe: $ruta."
 		continue
