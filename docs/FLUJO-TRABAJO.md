@@ -4,6 +4,8 @@ Instrucciones para seguir mejorando PerfeckCode en cualquier sesión nueva.
 
 ## 0. Ramas: main es producción, develop es desarrollo
 
+> **Acceso al repo:** el repositorio es de su dueño (`tontojil`); las contribuciones desde esta cuenta tienen permiso de push pero **no** de administración. Por eso los secretos de Actions (`OCR_LLM_*`) y la rama por defecto de GitHub dependen del dueño/admin y no se gestionan desde este flujo. Nada de eso bloquea el trabajo: las PR van explícitamente a `develop` y la revisión OCR quedó **informativa** (`continue-on-error` + presupuesto acotado en `ocr-review.yml`), así que una caída del proveedor LLM no pone el job en rojo ni bloquea merges; los gates deterministas de `ci-verify.yml` siguen siendo los obligatorios.
+
 - `main` es la producción final y el punto de restauración: no se trabaja directo ahí.
 - `develop` es la rama de desarrollo. Toda PR de feature va a `develop`.
 - Flujo: `feature/<nombre>` -> PR a `develop` -> release: PR `develop` -> `main` (con tag).

@@ -158,7 +158,10 @@ jobs:
           # Esfuerzo bajo: menos rondas por revisión, menos tokens y menos tiempo.
           # Requiere OCR v1.10.0 o superior (aquí queda fijado en v1.14.12).
           effort: 'low'
-          max_tokens_budget: '500000'
+          # Presupuesto acotado: la clave LLM es del dueño del repo; cada
+          # revisión debe ser barata. Si el proveedor falla (403/cuota),
+          # el job no bloquea (continue-on-error en este step).
+          max_tokens_budget: '250000'
           language: 'Spanish'
           # Un único comentario resumen que se actualiza en su lugar, en vez de
           # uno nuevo en cada push.
