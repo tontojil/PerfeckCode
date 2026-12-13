@@ -34,6 +34,12 @@ jobs:
             echo "::error::El tag no está contenido en main; producción solo se publica desde main."
             exit 1
           fi
+      # Puerta previa al publish: una config inválida falla aquí, no a mitad
+      # del release con artefactos ya publicados.
+      - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
+        with:
+          version: "~> v2"
+          args: check
       - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
         with:
           version: "~> v2"

@@ -21,7 +21,14 @@ builds:
       - -s -w -X main.version={{.Version}}
 
 archives:
-  - name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}{{ if .Arm }}v{{ .Arm }}{{ end }}"
+  # Contrato de artefactos que consumen install.sh / install.ps1 / la fórmula
+  # Homebrew (packaging/homebrew/): por cada combinación windows/linux/darwin ×
+  # amd64/arm64, exactamente `perfeckcode_<os>_<arch>.tar.gz` (`.zip` en
+  # Windows) con el binario en la raíz del archivo y `checksums.txt` global.
+  # Cambiar este patrón rompe los instaladores y la fórmula: no hacerlo sin
+  # actualizarlos en el mismo cambio.
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}{{ if .Arm }}v{{ .Arm }}{{ end }}"
     format_overrides:
       - goos: windows
         formats: [zip]
@@ -32,6 +39,10 @@ archives:
 checksum:
   name_template: "checksums.txt"
 
+# Sin firma de artefactos: no hay claves de firma (GPG/cosign) ni notarización
+# de Apple en este proyecto. Un paso de firma que no puede ejecutarse rompería
+# cada release; checksums.txt es el mecanismo de integridad hasta que existan
+# claves reales (y entonces se documenta la rotación en docs/).
 changelog:
   sort: asc
   filters:
