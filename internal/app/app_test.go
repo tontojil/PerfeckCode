@@ -21,6 +21,7 @@ func TestExitCodes(t *testing.T) {
 		{"version flag", []string{"--version"}, 0},
 		{"desconocido", []string{"nope"}, 1},
 		{"verify", []string{"verify"}, 0},
+		{"install v3", []string{"install", "--version", "v3"}, 1},
 	}
 	for _, tc := range cases {
 		var out, errb bytes.Buffer

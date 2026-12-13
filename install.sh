@@ -11,7 +11,10 @@ HOME_ARG=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --v2) VERSION="v2" ;;
-    --home) HOME_ARG="${2:?--home requiere un directorio}"; shift ;;
+    --home)
+      HOME_ARG="${2:?--home requiere un directorio}"
+      case "$HOME_ARG" in -*) echo "ERROR: --home requiere una ruta, no '$HOME_ARG'" >&2; exit 1 ;; esac
+      shift ;;
     *) echo "ERROR: argumento no reconocido: $1 (use --v2 o --home DIR)" >&2; exit 1 ;;
   esac
   shift

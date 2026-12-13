@@ -45,7 +45,9 @@ func (o Options) Resolve() (string, string, error) {
 			oc = filepath.Join(home, ".config", "opencode")
 		}
 	}
-	return home, oc, nil
+	// Clean: un --home con barra final rompía la comparación de límite
+	// del chequeo anti-symlink (nunca coincidía y subía hasta la raíz).
+	return filepath.Clean(home), filepath.Clean(oc), nil
 }
 
 // TargetAbs resuelve la ruta absoluta de un componente.
@@ -81,14 +83,17 @@ func backup(destino, sufijo string, t time.Time) (string, error) {
 	return bk, nil
 }
 
-// checkNoSymlink rechaza destinos cuyo padre (dentro del home) sea un
-// enlace simbólico: copiaría fuera del destino sin aviso.
-func checkNoSymlink(destino, home string) error {
+// checkNoSymlink rechaza destinos cuyo padre (dentro del límite) sea un
+// enlace simbólico: copiaría fuera del destino sin aviso. El límite es el
+// home para componentes Claude y OpenCodeDir para los de opencode (este
+// último puede vivir fuera del home vía XDG_CONFIG_HOME).
+func checkNoSymlink(destino, limite string) error {
+	limite = filepath.Clean(limite)
 	for dir := filepath.Dir(destino); ; dir = filepath.Dir(dir) {
 		if info, err := os.Lstat(dir); err == nil && info.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("destino con padre simbólico, instale manualmente: %s", dir)
 		}
-		if dir == home || filepath.Dir(dir) == dir {
+		if filepath.Clean(dir) == limite || filepath.Dir(dir) == dir {
 			return nil
 		}
 	}
@@ -107,7 +112,11 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) ([]string, erro
 	var backups []string
 	for _, c := range plan {
 		dest := TargetAbs(c, home, ocDir)
-		if err := checkNoSymlink(dest, home); err != nil {
+		bound := home
+		if c.OpenCode {
+			bound = ocDir
+		}
+		if err := checkNoSymlink(dest, bound); err != nil {
 			return backups, err
 		}
 		if c.Kind == catalog.KindSettings {

@@ -13,7 +13,7 @@ if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
 
 $Bin = Join-Path $env:TEMP ("perfeckcode-" + [guid]::NewGuid().ToString("N") + ".exe")
 try {
-    Push-Location $Repo
+    Push-Location -LiteralPath $Repo
     try { & go build -o $Bin ./cmd/perfeckcode } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { throw "go build fallo (codigo $LASTEXITCODE)" }
     $Ver = $Version.ToLowerInvariant()

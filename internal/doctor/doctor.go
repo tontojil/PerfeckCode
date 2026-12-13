@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/tontojil/perfeckcode/internal/catalog"
@@ -115,6 +116,8 @@ func VerifyEmbed(fsys fs.FS) []Problem {
 	return problems
 }
 
+var registryTokenRe = regexp.MustCompile(`[A-Za-z0-9_-]+`)
+
 // verifySkills valida el frontmatter de cada SKILL.md y que skill-registry.md
 // liste todas las skills instalables.
 func verifySkills(fsys fs.FS) []Problem {
@@ -122,6 +125,12 @@ func verifySkills(fsys fs.FS) []Problem {
 	registry, err := fs.ReadFile(fsys, "skill-registry.md")
 	if err != nil {
 		return []Problem{{"skill-registry.md no legible en el embed"}}
+	}
+	// Tokens exactos del registro: un Contains por subcadena daría por
+	// registrada a `pdf` si solo existiera `pdf-forms`.
+	registered := map[string]bool{}
+	for _, tok := range registryTokenRe.FindAllString(string(registry), -1) {
+		registered[tok] = true
 	}
 	for _, dir := range []string{"skills", "skills/contrib"} {
 		entries, err := fs.ReadDir(fsys, dir)
@@ -144,7 +153,7 @@ func verifySkills(fsys fs.FS) []Problem {
 			if len([]rune(desc)) < 10 {
 				problems = append(problems, Problem{fmt.Sprintf("skill %s: description ausente o trivial", e.Name())})
 			}
-			if !strings.Contains(string(registry), e.Name()) {
+			if !registered[e.Name()] {
 				problems = append(problems, Problem{fmt.Sprintf("skill %s: no registrada en skill-registry.md", e.Name())})
 			}
 		}

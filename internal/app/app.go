@@ -149,7 +149,10 @@ func normalizeVersion(v string) string {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "v2", "2":
 		return "v2"
-	default:
+	case "v1", "1", "":
 		return "v1"
+	default:
+		// Deja el valor original para que catalog.Plan reporte la versión no soportada.
+		return strings.ToLower(strings.TrimSpace(v))
 	}
 }
