@@ -45,7 +45,7 @@ uninstall   Retira lo instalado a .uninstall-<fecha> (o --delete para borrar).
 // Run ejecuta el CLI y devuelve el código de salida.
 func Run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprint(stdout, usage)
+		fmt.Fprint(stderr, usage)
 		return 1
 	}
 	cmd, rest := args[0], args[1:]
@@ -121,7 +121,7 @@ func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
 	}
 	if len(problems) > 0 {
 		for _, p := range problems {
-			fmt.Fprintf(stdout, "FALLO: %s\n", p.Message)
+			fmt.Fprintf(stderr, "FALLO: %s\n", p.Message)
 		}
 		return 1
 	}

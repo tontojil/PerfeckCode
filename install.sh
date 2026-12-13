@@ -30,6 +30,15 @@ fi
 BIN_DIR="$(mktemp -d "$REPO/.perfeckcode-bin.XXXXXX" 2>/dev/null || mktemp -d "${TMPDIR:-/tmp}/perfeckcode-bin.XXXXXX")"
 BIN="$BIN_DIR/perfeckcode"
 trap 'rm -rf "$BIN_DIR"' EXIT
+# El dir elegido debe ser ejecutable (un /tmp con noexec daría Permission
+# denied al correr el binario): se prueba con un script trivial.
+printf '#!/bin/sh\nexit 0\n' > "$BIN_DIR/.exec-test"
+chmod +x "$BIN_DIR/.exec-test"
+if ! "$BIN_DIR/.exec-test" 2>/dev/null; then
+  echo "ERROR: el directorio temporal $BIN_DIR no permite ejecutar binarios (¿montado con noexec?). Instale en un directorio ejecutable o use el binario de Releases." >&2
+  exit 1
+fi
+rm -f "$BIN_DIR/.exec-test"
 (cd "$REPO" && go build -o "$BIN" ./cmd/perfeckcode)
 if [ -n "$HOME_ARG" ]; then
   "$BIN" install --version "$VERSION" --home "$HOME_ARG"

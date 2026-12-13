@@ -61,11 +61,18 @@ func TargetAbs(c catalog.Component, home, openCodeDir string) string {
 func stamp(t time.Time) string { return t.Format("20060102-150405") }
 
 // uniqueBackup devuelve un nombre de respaldo libre para destino.
-func uniqueBackup(destino, sufijo string, t time.Time) string {
+// Ante un error que no sea "no existe" aborta: seguir probando nombres
+// ante EACCES/ENOTDIR colgaría la instalación en vez de fallar.
+func uniqueBackup(destino, sufijo string, t time.Time) (string, error) {
 	bk := destino + "." + sufijo + "-" + stamp(t)
 	for i := 1; ; i++ {
-		if _, err := os.Lstat(bk); os.IsNotExist(err) {
-			return bk
+		switch _, err := os.Lstat(bk); {
+		case err == nil:
+			// ocupado: probar el siguiente
+		case os.IsNotExist(err):
+			return bk, nil
+		default:
+			return "", fmt.Errorf("comprobar respaldo %s: %w", bk, err)
 		}
 		bk = fmt.Sprintf("%s.%s-%s-%d", destino, sufijo, stamp(t), i)
 	}
@@ -76,7 +83,10 @@ func backup(destino, sufijo string, t time.Time) (string, error) {
 	if _, err := os.Lstat(destino); os.IsNotExist(err) {
 		return "", nil
 	}
-	bk := uniqueBackup(destino, sufijo, t)
+	bk, err := uniqueBackup(destino, sufijo, t)
+	if err != nil {
+		return "", err
+	}
 	if err := os.Rename(destino, bk); err != nil {
 		return "", fmt.Errorf("respaldar %s: %w", destino, err)
 	}

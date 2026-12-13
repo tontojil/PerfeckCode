@@ -5,6 +5,7 @@
 # Requiere Go en PATH, o use el binario de un release: perfeckcode install --version v1|v2
 param([string]$Version = "V1", [string]$HomeDir = "")
 $ErrorActionPreference = "Stop"
+if ($Version -notin @("V1", "V2", "v1", "v2", "1", "2")) { throw "Version no soportada: $Version (use V1 o V2)" }
 if ($PSScriptRoot) { $Repo = $PSScriptRoot } else { $Repo = Split-Path -Parent $MyInvocation.MyCommand.Path }
 
 if (-not (Get-Command go -ErrorAction SilentlyContinue)) {

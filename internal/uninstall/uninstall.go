@@ -42,15 +42,22 @@ func Run(opts Options) ([]string, error) {
 				return removed, fmt.Errorf("%s: %w", c.Name, err)
 			}
 		} else {
+			// Mismo criterio que installer.uniqueBackup: ante un error que
+			// no sea ENOENT, abortar en vez de iterar nombres sin fin.
 			bk := fmt.Sprintf("%s.uninstall-%s", dest, now.Format("20060102-150405"))
+		loop:
 			for i := 1; ; i++ {
-				if _, err := os.Lstat(bk); os.IsNotExist(err) {
-					break
+				switch _, err := os.Lstat(bk); {
+				case err == nil:
+					bk = fmt.Sprintf("%s.uninstall-%s-%d", dest, now.Format("20060102-150405"), i)
+				case os.IsNotExist(err):
+					if err := os.Rename(dest, bk); err != nil {
+						return removed, fmt.Errorf("%s: %w", c.Name, err)
+					}
+					break loop
+				default:
+					return removed, fmt.Errorf("%s: comprobar respaldo %s: %w", c.Name, bk, err)
 				}
-				bk = fmt.Sprintf("%s.uninstall-%s-%d", dest, now.Format("20060102-150405"), i)
-			}
-			if err := os.Rename(dest, bk); err != nil {
-				return removed, fmt.Errorf("%s: %w", c.Name, err)
 			}
 		}
 		removed = append(removed, dest)

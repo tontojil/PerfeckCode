@@ -8,7 +8,7 @@ FALLOS=0
 SRC="${BASH_SOURCE[0]:-$0}"
 # Este script vive en internal/assets/claude/scripts/: el repo es 4 niveles arriba.
 REPO="$(cd "$(dirname "$SRC")/../../../.." 2>/dev/null && pwd)"
-if [ -z "$REPO" ]; then
+if [ -z "$REPO" ] || [ ! -d "$REPO/internal/assets" ]; then
 	echo "FALLO: no se pudo resolver la raíz del repositorio."
 	exit 1
 fi
