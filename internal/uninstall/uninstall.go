@@ -27,13 +27,18 @@ func Run(opts Options) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Misma resolución que install con los mismos flags y entorno:
+	// --antigravity-dir gana; un --home explícito aísla en ese home;
+	// con home implícito se honra $ANTIGRAVITY_CONFIG_DIR; el legado
+	// solo si ya existe; por defecto ~/.gemini/config.
+	agDir := installer.ResolveAntigravityDir(home, opts.AntigravityDir, opts.Home != "")
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()
 	}
 	var removed []string
 	for _, c := range catalog.UninstallPlan() {
-		dest := installer.TargetAbs(c, home, ocDir, codexDir)
+		dest := installer.TargetAbsWith(c, home, ocDir, codexDir, agDir)
 		if _, err := os.Lstat(dest); os.IsNotExist(err) {
 			continue
 		}

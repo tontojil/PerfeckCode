@@ -40,6 +40,7 @@ func TestExitCodes(t *testing.T) {
 // TestRunFullCycle es el e2e del CLI contra un home temporal:
 // install -> doctor --installed -> uninstall, con settings.json intacto.
 func TestRunFullCycle(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
 	home := t.TempDir()
 	run := func(args ...string) int {
 		var out, errb bytes.Buffer
@@ -93,5 +94,114 @@ func TestRunFullCycle(t *testing.T) {
 func TestVerifyHelpMatchesFlags(t *testing.T) {
 	if !strings.Contains(usage, "Alias de doctor") {
 		t.Fatal("la ayuda de verify debe describir el alias con los mismos flags")
+	}
+}
+
+// TestInstallAntigravityDirFlag (tabla): --antigravity-dir gana a la
+// env; con --home explícito y sin flag, la env no se honra (instala en
+// <home>/.gemini/config), igual que XDG y CODEX_HOME con --home.
+func TestInstallAntigravityDirFlag(t *testing.T) {
+	cases := []struct {
+		name    string
+		useFlag bool
+	}{
+		{"flag gana a la env", true},
+		{"home explicito gana a la env", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			envDir := filepath.Join(home, "ag-por-env")
+			flagDir := filepath.Join(home, "ag-por-flag")
+			t.Setenv("ANTIGRAVITY_CONFIG_DIR", envDir)
+			oc := filepath.Join(home, ".config", "opencode")
+			args := []string{"install", "--version", "v1", "--home", home, "--opencode-dir", oc}
+			want := filepath.Join(home, ".gemini", "config")
+			other := envDir
+			if tc.useFlag {
+				args = append(args, "--antigravity-dir", flagDir)
+				want = flagDir
+				other = envDir
+			}
+			var out, errb bytes.Buffer
+			if code := Run(args, &out, &errb); code != 0 {
+				t.Fatalf("exit %d\nstdout=%s\nstderr=%s", code, out.String(), errb.String())
+			}
+			if _, err := os.Stat(filepath.Join(want, "rules", "perfeckcode-core.md")); err != nil {
+				t.Fatalf("falta rules en %s: %v", want, err)
+			}
+			if _, err := os.Stat(filepath.Join(want, "mcp_config.json")); err != nil {
+				t.Fatalf("falta mcp_config.json en %s: %v", want, err)
+			}
+			if _, err := os.Stat(filepath.Join(other, "rules")); !os.IsNotExist(err) {
+				t.Fatalf("no debió instalar en %s", other)
+			}
+		})
+	}
+}
+
+// TestUsageDocumentsAntigravityFlag: la ayuda documenta el nuevo flag.
+func TestUsageDocumentsAntigravityFlag(t *testing.T) {
+	if !strings.Contains(usage, "--antigravity-dir") {
+		t.Fatal("la ayuda debe documentar --antigravity-dir")
+	}
+}
+
+// TestUninstallAntigravityDirFlag (tabla): --antigravity-dir en
+// uninstall retira del mismo destino que install usó con el mismo flag;
+// y --home explícito gana a la env en ambos comandos.
+func TestUninstallAntigravityDirFlag(t *testing.T) {
+	oc := func(home string) string { return filepath.Join(home, ".config", "opencode") }
+	cases := []struct {
+		name string
+		args func(home string) []string
+		ag   func(home string) string // destino esperado de Antigravity
+		otro func(home string) string // destino que no debe tocarse
+	}{
+		{"flag", func(home string) []string {
+			return []string{"--antigravity-dir", filepath.Join(home, "ag-por-flag")}
+		}, func(home string) string { return filepath.Join(home, "ag-por-flag") },
+			func(home string) string { return filepath.Join(home, "ag-por-env") }},
+		{"home gana a la env", func(home string) []string {
+			return nil
+		}, func(home string) string { return filepath.Join(home, ".gemini", "config") },
+			func(home string) string { return filepath.Join(home, "ag-por-env") }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+			home := t.TempDir()
+			t.Setenv("ANTIGRAVITY_CONFIG_DIR", filepath.Join(home, "ag-por-env"))
+			ag, otro := tc.ag(home), tc.otro(home)
+			// Install respeta la misma precedencia: nada debe caer en otro.
+			installArgs := append([]string{"install", "--version", "v1", "--home", home, "--opencode-dir", oc(home)}, tc.args(home)...)
+			var out, errb bytes.Buffer
+			if code := Run(installArgs, &out, &errb); code != 0 {
+				t.Fatalf("install: exit %d\nstdout=%s\nstderr=%s", code, out.String(), errb.String())
+			}
+			if _, err := os.Stat(filepath.Join(ag, "rules", "perfeckcode-core.md")); err != nil {
+				t.Fatalf("falta rules en %s: %v", ag, err)
+			}
+			if _, err := os.Stat(filepath.Join(otro, "rules")); !os.IsNotExist(err) {
+				t.Fatalf("no debió instalar en %s", otro)
+			}
+			// Uninstall con los mismos flags: retira del mismo destino.
+			unArgs := append([]string{"uninstall", "--home", home, "--opencode-dir", oc(home)}, tc.args(home)...)
+			out.Reset()
+			errb.Reset()
+			if code := Run(unArgs, &out, &errb); code != 0 {
+				t.Fatalf("uninstall: exit %d\nstdout=%s\nstderr=%s", code, out.String(), errb.String())
+			}
+			if _, err := os.Stat(filepath.Join(ag, "rules")); !os.IsNotExist(err) {
+				t.Fatalf("uninstall debió retirar rules de %s", ag)
+			}
+			if _, err := os.Stat(filepath.Join(otro, "rules")); !os.IsNotExist(err) {
+				t.Fatalf("uninstall no debió tocar %s", otro)
+			}
+			// mcp_config.json (KindSettings) queda intacto en ambos casos.
+			if _, err := os.Stat(filepath.Join(ag, "mcp_config.json")); err != nil {
+				t.Fatalf("uninstall no debe retirar mcp_config.json de %s: %v", ag, err)
+			}
+		})
 	}
 }

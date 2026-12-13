@@ -25,21 +25,25 @@ var Version = "dev"
 const usage = `perfeckcode - instalador de PerfeckCode (agentes, skills y reglas)
 
 Uso:
-  perfeckcode install [--version v1|v2] [--home DIR] [--opencode-dir DIR] [--codex-dir DIR]
+  perfeckcode install [--version v1|v2] [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--antigravity-dir DIR]
   perfeckcode doctor  [--version v1|v2] [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--installed]
   perfeckcode verify
-  perfeckcode uninstall [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--delete]
+  perfeckcode uninstall [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--antigravity-dir DIR] [--delete]
   perfeckcode version
   perfeckcode help
 
 install     Instala el perfil v1 (opencode actual) o v2 (OpenCode 2.0), más
-            Claude Code, Codex (~/.codex) y Antigravity (~/.gemini/config).
+            Claude Code, Codex (~/.codex o CODEX_HOME) y Antigravity
+            (precedencia: --antigravity-dir; <home>/.gemini/config si hay
+            --home explícito; $ANTIGRAVITY_CONFIG_DIR; el dir legado
+            ~/.gemini/antigravity-cli solo si ya existe; ~/.gemini/config).
             Respalda lo existente como .backup-<fecha>; nunca sobrescribe
             ~/.claude/settings.json (lo crea desde la plantilla si falta).
 doctor      Verifica el contenido embebido; con --installed compara además
             el home destino contra el embed.
 verify      Alias de doctor; acepta los mismos flags (incluido --installed).
-uninstall   Retira lo instalado a .uninstall-<fecha> (o --delete para borrar).
+uninstall   Retira lo instalado a .uninstall-<fecha> (o --delete para borrar),
+            resolviendo Antigravity con la misma precedencia que install.
             No toca settings.json ni los respaldos .backup-*.
 `
 
@@ -118,6 +122,7 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 	home := fs.String("home", "", "home destino (defecto: home del usuario)")
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
 	codexDir := fs.String("codex-dir", "", "dir de Codex (defecto: CODEX_HOME o ~/.codex)")
+	agDir := fs.String("antigravity-dir", "", "dir de Antigravity (defecto: ANTIGRAVITY_CONFIG_DIR, el dir legado ~/.gemini/antigravity-cli si ya existe, o ~/.gemini/config)")
 	if ok, code := parseOrHelp(fs, args, stdout, stderr); !ok {
 		return code
 	}
@@ -129,7 +134,7 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "ERROR: %v\n", err)
 		return 1
 	}
-	backups, err := installer.Install(assets.FS, plan, installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir})
+	backups, err := installer.Install(assets.FS, plan, installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir})
 	if err != nil {
 		// Respaldos creados antes del fallo, luego el error: orden claro.
 		for _, b := range backups {
@@ -182,6 +187,7 @@ func runUninstall(args []string, stdout, stderr io.Writer) int {
 	home := fs.String("home", "", "home destino")
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
 	codexDir := fs.String("codex-dir", "", "dir de Codex (defecto: CODEX_HOME o ~/.codex)")
+	agDir := fs.String("antigravity-dir", "", "dir de Antigravity (misma resolución que install: ANTIGRAVITY_CONFIG_DIR, legado si ya existe, o ~/.gemini/config)")
 	del := fs.Bool("delete", false, "eliminar en vez de mover a .uninstall-<fecha>")
 	if ok, code := parseOrHelp(fs, args, stdout, stderr); !ok {
 		return code
@@ -190,7 +196,7 @@ func runUninstall(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	removed, err := uninstall.Run(uninstall.Options{
-		Options: installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir},
+		Options: installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir},
 		Delete:  *del,
 	})
 	if err != nil {

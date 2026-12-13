@@ -26,7 +26,7 @@ En Windows puede usar el wrapper clásico: `powershell -ExecutionPolicy Bypass -
 - opencode: agentes, comandos, `AGENTS.md` y `opencode.jsonc` en `~/.config/opencode/` (V2 suma `cli.json`, `package.json`, `themes/` y `plugins/`).
 - Claude Code: agentes, skills (103 + 24 contrib), comandos, hooks, reglas, plantillas, estilos y scripts en `~/.claude/`.
 - Codex: `AGENTS.md` global, 34 agentes TOML, skills y `config.toml` MCP (solo si no existe) en `~/.codex/` (o `$CODEX_HOME`).
-- Antigravity: rules always-on, 34 agentes, skills y `mcp_config.json` (solo si no existe) en `~/.gemini/config/`.
+- Antigravity: rules always-on, 34 agentes, skills y `mcp_config.json` (solo si no existe) en `~/.gemini/config/`. El destino se resuelve con esta precedencia (de mayor a menor): `--antigravity-dir DIR`; `--home DIR` explícito (que da `<DIR>/.gemini/config`, aislado igual que `CODEX_HOME` con `--home`); `$ANTIGRAVITY_CONFIG_DIR` (solo sin `--home` explícito); el directorio legado `~/.gemini/antigravity-cli` (instalaciones previas a agy 1.4) solo si ya existe y el nuevo no — nunca se crea un segundo árbol desde el legado; `~/.gemini/config`.
 - `~/.claude/settings.json` solo se crea desde la plantilla si no existe: **nunca se sobrescribe**. Complete ahí sus claves de proveedor.
 
 Toda instalación previa se respalda como `<ruta>.backup-<fecha>` antes de copiar.
@@ -37,6 +37,8 @@ Toda instalación previa se respalda como `<ruta>.backup-<fecha>` antes de copia
 perfeckcode uninstall            # mueve lo instalado a .uninstall-<fecha> (reversible)
 perfeckcode uninstall --delete   # borra directamente
 ```
+
+`uninstall` resuelve Antigravity con la misma precedencia que `install` (incluidos `--antigravity-dir` y `$ANTIGRAVITY_CONFIG_DIR`): con los mismos flags y entorno retira exactamente los destinos que instaló.
 
 `settings.json` y los respaldos `.backup-*` quedan intactos en ambos casos.
 

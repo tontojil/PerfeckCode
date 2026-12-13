@@ -22,12 +22,16 @@ import (
 // Options resuelve dónde se instala. Home vacío usa el home del usuario;
 // OpenCodeDir vacío usa $XDG_CONFIG_HOME/opencode o ~/.config/opencode;
 // CodexDir vacío usa $CODEX_HOME o ~/.codex (con --home explícito gana el
-// home aislado, igual que en los tests de home de gentle-ai).
+// home aislado, igual que en los tests de home de gentle-ai);
+// AntigravityDir vacío usa $ANTIGRAVITY_CONFIG_DIR, el dir legado
+// ~/.gemini/antigravity-cli si ya existe (y el nuevo no), o
+// ~/.gemini/config (ver ResolveAntigravityDir).
 type Options struct {
-	Home        string
-	OpenCodeDir string
-	CodexDir    string
-	Now         time.Time // inyectable para tests
+	Home           string
+	OpenCodeDir    string
+	CodexDir       string
+	AntigravityDir string    // --antigravity-dir; vacío: env, legado o defecto
+	Now            time.Time // inyectable para tests
 }
 
 // Resolve devuelve Home, OpenCodeDir y CodexDir efectivos.
@@ -68,15 +72,61 @@ func (o Options) Resolve() (string, string, string, error) {
 	return filepath.Clean(home), filepath.Clean(oc), filepath.Clean(cx), nil
 }
 
-// TargetAbs resuelve la ruta absoluta de un componente.
+// ResolveAntigravityDir resuelve el dir de configuración de Antigravity.
+// Precedencia (mayor a menor): dir explícito (--antigravity-dir),
+// --home explícito (que aísla Antigravity en ese home, igual que XDG y
+// CODEX_HOME no se aplican con --home: da <home>/.gemini/config con
+// fallback legado solo si ya existe), $ANTIGRAVITY_CONFIG_DIR (solo con
+// home implícito), el dir legado <home>/.gemini/antigravity-cli solo si
+// ya existe y el nuevo no, y por defecto <home>/.gemini/config. La rama
+// legada nunca crea un segundo árbol: solo se usa si ya existe.
+// homeExplicit señala que el llamador recibió --home (o.Home != "").
+func ResolveAntigravityDir(home, explicit string, homeExplicit bool) string {
+	if explicit != "" {
+		return filepath.Clean(explicit)
+	}
+	if !homeExplicit {
+		if env := os.Getenv("ANTIGRAVITY_CONFIG_DIR"); env != "" {
+			return filepath.Clean(env)
+		}
+	}
+	legacy := filepath.Join(home, ".gemini", "antigravity-cli")
+	nuevo := filepath.Join(home, ".gemini", "config")
+	if _, err := os.Lstat(legacy); err == nil {
+		if _, err := os.Lstat(nuevo); os.IsNotExist(err) {
+			return legacy
+		}
+	}
+	return nuevo
+}
+
+// TargetAbs resuelve la ruta absoluta de un componente. Para la Route
+// Antigravity resuelve el dir con la env honrada (home implícito: este
+// envoltorio lo usa doctor, que no declara --antigravity-dir aún);
+// install y uninstall, que sí conocen --home y --antigravity-dir,
+// resuelven y pasan el dir vía TargetAbsWith.
 func TargetAbs(c catalog.Component, home, openCodeDir, codexDir string) string {
-	if c.OpenCode {
+	return targetAbs(c, home, openCodeDir, codexDir, ResolveAntigravityDir(home, "", false))
+}
+
+// TargetAbsWith resuelve la ruta absoluta con el dir de Antigravity ya
+// resuelto (el llamador que conoce la explicitud del home lo calcula
+// con ResolveAntigravityDir y lo pasa aquí).
+func TargetAbsWith(c catalog.Component, home, openCodeDir, codexDir, antigravityDir string) string {
+	return targetAbs(c, home, openCodeDir, codexDir, antigravityDir)
+}
+
+func targetAbs(c catalog.Component, home, openCodeDir, codexDir, antigravityDir string) string {
+	switch c.Route {
+	case catalog.RouteOpenCode:
 		return filepath.Join(openCodeDir, filepath.FromSlash(c.Target))
-	}
-	if c.Codex {
+	case catalog.RouteCodex:
 		return filepath.Join(codexDir, filepath.FromSlash(c.Target))
+	case catalog.RouteAntigravity:
+		return filepath.Join(antigravityDir, filepath.FromSlash(c.Target))
+	default:
+		return filepath.Join(home, filepath.FromSlash(c.Target))
 	}
-	return filepath.Join(home, filepath.FromSlash(c.Target))
 }
 
 func stamp(t time.Time) string { return t.Format("20060102-150405") }
@@ -115,9 +165,11 @@ func backup(destino, sufijo string, t time.Time) (string, error) {
 }
 
 // checkNoSymlink rechaza destinos cuyo padre (dentro del límite) sea un
-// enlace simbólico: copiaría fuera del destino sin aviso. El límite es el
-// home para componentes Claude y OpenCodeDir para los de opencode (este
-// último puede vivir fuera del home vía XDG_CONFIG_HOME).
+// enlace simbólico: copiaría fuera del destino sin aviso. El límite es
+// la raíz de la Route: el home para Claude, OpenCodeDir para opencode
+// (puede vivir fuera del home vía XDG_CONFIG_HOME), CodexDir para Codex
+// y el dir de Antigravity para su Route (puede vivir fuera vía env o
+// flag).
 func checkNoSymlink(destino, limite string) error {
 	limite = filepath.Clean(limite)
 	for dir := filepath.Dir(destino); ; dir = filepath.Dir(dir) {
@@ -136,18 +188,22 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
+	agDir := ResolveAntigravityDir(home, opts.AntigravityDir, opts.Home != "")
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()
 	}
 	var backups []string
 	for _, c := range plan {
-		dest := TargetAbs(c, home, ocDir, codexDir)
+		dest := targetAbs(c, home, ocDir, codexDir, agDir)
 		bound := home
-		if c.OpenCode {
+		switch c.Route {
+		case catalog.RouteOpenCode:
 			bound = ocDir
-		} else if c.Codex {
+		case catalog.RouteCodex:
 			bound = codexDir
+		case catalog.RouteAntigravity:
+			bound = agDir
 		}
 		if err := checkNoSymlink(dest, bound); err != nil {
 			return backups, err
