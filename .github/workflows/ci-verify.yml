@@ -32,14 +32,21 @@ jobs:
       - name: Sintaxis de Bash
         shell: bash
         run: |
-          # `bash -n` detecta errores de sintaxis sin ejecutar nada.
+          # `bash -n` detecta errores de sintaxis sin ejecutar nada. Se exige al
+          # menos un archivo: un glob vacío pasaría el gate sin revisar nada.
+          mapfile -t files < <(git ls-files '*.sh')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::No se encontró ningún script de shell que revisar"
+            exit 1
+          fi
           failed=0
-          while IFS= read -r file; do
+          for file in "${files[@]}"; do
             if ! bash -n "$file"; then
               echo "::error file=$file::Error de sintaxis en Bash"
               failed=1
             fi
-          done < <(git ls-files '*.sh')
+          done
+          echo "Bash: ${#files[@]} archivo(s) revisado(s)"
           exit "$failed"
 
       - name: ShellCheck (solo severidad error)
@@ -66,13 +73,23 @@ jobs:
       - name: Sintaxis de JavaScript
         shell: bash
         run: |
+          # `node --check` solo valida sintaxis. Ojo: tres archivos .js de este
+          # repositorio usan sintaxis de módulo, y detectarla en .js requiere
+          # Node >= 22.7. `ubuntu-latest` lo cumple (comprobado en el run de la
+          # PR #6); un runner con Node 20 haría fallar este paso.
+          mapfile -t files < <(git ls-files '*.mjs' '*.js')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::No se encontró ningún archivo de JavaScript que revisar"
+            exit 1
+          fi
           failed=0
-          while IFS= read -r file; do
+          for file in "${files[@]}"; do
             if ! node --check "$file"; then
               echo "::error file=$file::Error de sintaxis en JavaScript"
               failed=1
             fi
-          done < <(git ls-files '*.mjs' '*.js')
+          done
+          echo "JavaScript: ${#files[@]} archivo(s) revisado(s)"
           exit "$failed"
 
   config:
@@ -104,6 +121,10 @@ jobs:
             }
           }
           console.log(`${files.length} archivos JSON, ${failed} con error`);
+          if (files.length === 0) {
+            console.log('::error::No se encontró ningún archivo JSON que revisar');
+            process.exit(1);
+          }
           if (failed > 0) process.exit(1);
           JS
 
@@ -142,6 +163,10 @@ jobs:
             // Las comas no separan patrones: una lista así nunca coincide.
             if (typeof entry.path === 'string' && entry.path.includes(',')) {
               problems.push(`regla ${index}: '${entry.path}' usa comas, que no separan patrones; usa una entrada por patrón`);
+            }
+            // El motor espera una cadena; un array se ignora y nunca coincide.
+            if (entry.path !== undefined && typeof entry.path !== 'string') {
+              problems.push(`regla ${index}: 'path' debe ser una cadena, no ${Array.isArray(entry.path) ? 'un array' : typeof entry.path}`);
             }
           });
 

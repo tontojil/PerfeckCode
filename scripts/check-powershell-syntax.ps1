@@ -8,6 +8,12 @@ $ErrorActionPreference = 'Stop'
 $files = @(git ls-files '*.ps1')
 $failed = 0
 
+# Un glob vacío pasaría el gate sin revisar nada: se exige al menos un archivo.
+if ($files.Count -eq 0) {
+    Write-Host '::error::No se encontró ningún archivo de PowerShell que revisar'
+    exit 1
+}
+
 foreach ($file in $files) {
     $tokens = $null
     $parseErrors = $null
