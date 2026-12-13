@@ -1,5 +1,8 @@
 #Requires -Version 5.1
-# Instalador PerfeckCode (Windows). Compila el binario Go y delega en el.
+# Instalador PerfeckCode (Windows). Compila el binario Go y delega en el:
+# el binario respalda cada destino como .backup-<fecha> antes de copiar
+# (mismo contrato que el instalador PowerShell original) y nunca pisa
+# settings.json.
 # Uso V1 = opencode actual: powershell -ExecutionPolicy Bypass -File install.ps1
 # Uso V2 (OpenCode 2.0):    powershell -ExecutionPolicy Bypass -File install.ps1 -Version V2
 # Requiere Go en PATH, o use el binario de un release: perfeckcode install --version v1|v2

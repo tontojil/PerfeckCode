@@ -244,6 +244,11 @@ func parseFrontmatter(text string) (name, desc string) {
 		if strings.TrimSpace(line) == "---" {
 			break
 		}
+		// Línea en blanco dentro de description: no corta la recolección
+		// (block scalars con párrafos separados por blank lines).
+		if inDesc && strings.TrimSpace(line) == "" {
+			continue
+		}
 		// Continuaciones indentadas: block scalar (>-) o escalar plano
 		// multilínea sin marcador. Ambas pertenecen a description.
 		if inDesc && (blockScalar || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) && strings.TrimSpace(line) != "" {

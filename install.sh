@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Instalador PerfeckCode (macOS/Linux). Compila el binario Go y delega en el.
+# Instalador PerfeckCode (macOS/Linux). Compila el binario Go y delega en el:
+# el binario respalda cada destino como .backup-<fecha> antes de copiar
+# (mismo contrato que el instalador bash original) y nunca pisa settings.json.
 # Uso V1 = opencode actual: bash install.sh
 # Uso V2 (OpenCode 2.0):    bash install.sh --v2
 # Requiere Go en PATH, o use el binario de un release: perfeckcode install --version v1|v2

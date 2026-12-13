@@ -42,9 +42,14 @@ func (o Options) Resolve() (string, string, string, error) {
 	}
 	oc := o.OpenCodeDir
 	if oc == "" {
-		if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-			oc = filepath.Join(xdg, "opencode")
-		} else {
+		// XDG solo sin --home explícito (misma precedencia que CODEX_HOME):
+		// un home aislado (--home) no debe filtrar opencode al home real.
+		if o.Home == "" {
+			if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
+				oc = filepath.Join(xdg, "opencode")
+			}
+		}
+		if oc == "" {
 			oc = filepath.Join(home, ".config", "opencode")
 		}
 	}
@@ -156,7 +161,10 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) ([]string, erro
 				return backups, fmt.Errorf("%s: comprobar %s: %w", c.Name, dest, err)
 			}
 		} else if ComponentEqual(fsys, c, dest) {
-			continue // ya idéntico al embed: no respaldar ni recopiar (optimización)
+			// Idéntico en contenido: no respaldar ni recopiar, pero sí
+			// reaplicar permisos (un .sh/.py puede haber perdido el +x).
+			fixPerms(fsys, c, dest)
+			continue
 		} else if bk, err := backup(dest, "backup", now); err != nil {
 			return backups, err
 		} else if bk != "" {
@@ -176,6 +184,30 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) ([]string, erro
 		}
 	}
 	return backups, nil
+}
+
+// fixPerms reaplica filePerm a los archivos ya idénticos en disco.
+func fixPerms(fsys fs.FS, c catalog.Component, dest string) {
+	if c.Kind != catalog.KindDir {
+		if info, err := os.Stat(dest); err == nil && !info.IsDir() {
+			_ = os.Chmod(dest, filePerm(dest))
+		}
+		return
+	}
+	_ = fs.WalkDir(fsys, c.Source, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, rerr := filepath.Rel(c.Source, path)
+		if rerr != nil {
+			return nil
+		}
+		target := filepath.Join(dest, rel)
+		if info, serr := os.Stat(target); serr == nil && !info.IsDir() {
+			_ = os.Chmod(target, filePerm(target))
+		}
+		return nil
+	})
 }
 
 func filePerm(name string) os.FileMode {
