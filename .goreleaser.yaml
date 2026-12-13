@@ -39,10 +39,12 @@ archives:
 checksum:
   name_template: "checksums.txt"
 
-# Sin firma de artefactos: no hay claves de firma (GPG/cosign) ni notarización
+# Sin firma con clave propia: no hay claves de firma (GPG/cosign) ni notarización
 # de Apple en este proyecto. Un paso de firma que no puede ejecutarse rompería
-# cada release; checksums.txt es el mecanismo de integridad hasta que existan
-# claves reales (y entonces se documenta la rotación en docs/).
+# cada release. Integridad: checksums.txt (SHA-256). Procedencia: el workflow
+# release.yml firma una attestation de build provenance (SLSA, OIDC keyless,
+# actions/attest-build-provenance) sobre los artefactos; se verifica con
+# `gh attestation verify <archivo> --repo tontojil/PerfeckCode`.
 changelog:
   sort: asc
   filters:

@@ -51,11 +51,25 @@ perfeckcode upgrade
 ## Qué verifica — y qué no
 
 Los artefactos se verifican por **suma de comprobación sha256** contra el
-`checksums.txt` que publica GoReleaser con cada release. **No están
-firmados criptográficamente**: no hay firma ni clave pública que
-autentique la procedencia del artefacto ni del propio `checksums.txt`; la
-verificación protege contra descargas corruptas o truncadas, no contra un
-compromiso del canal de publicación. 
+`checksums.txt` que publica GoReleaser con cada release. Además, cada artefacto
+del release (archives, `checksums.txt` y los binarios por plataforma) lleva una
+**attestation de build provenance** (estándar SLSA, firmada por GitHub vía OIDC
+desde el propio workflow `release.yml`; sin clave privada ni secreto que rotar).
+Se verifica con:
+
+```bash
+gh attestation verify <archivo> --repo tontojil/PerfeckCode
+```
+
+Checksum y attestation no responden la misma pregunta: el **checksum** detecta
+descargas corruptas o truncadas; la **attestation** prueba **procedencia** — qué
+workflow, commit y repositorio produjeron el archivo — incluida la del propio
+`checksums.txt`. Si el paso de attestation falla, los artefactos del release se
+publican igual, pero el job del workflow **falla en rojo** y la provenance
+ausente queda visible. Un `gh attestation verify` que falla puede significar
+que la attestation no se produjo o que el archivo no salió de este repositorio:
+la diferencia se ve comprobando si la corrida del workflow de release estuvo
+verde. 
 
 ## La copia previa: `<exe>.previous-<versión>`
 

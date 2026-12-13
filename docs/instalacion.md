@@ -10,9 +10,22 @@ el binario ya viene compilado para su sistema operativo y arquitectura.
 > reales y solo está ejercitada por las pruebas dry-run de
 > `scripts/test-installers.sh`; para instalar, use `--from-source` o compile el
 > binario con Go. Los artefactos de release se verifican por SHA-256 contra
-> `checksums.txt`; **no están firmados criptográficamente** (la verificación
-> protege contra descargas corruptas, no contra un compromiso del canal de
-> publicación).
+> `checksums.txt` (detecta descargas corruptas) y llevan además una **attestation
+> de build provenance** (estándar SLSA, firmada por GitHub vía OIDC desde el
+> propio `release.yml`; sin clave privada ni secreto que rotar) que prueba qué
+> workflow, commit y repositorio produjeron el archivo. Se verifica con:
+>
+> ```bash
+> gh attestation verify <archivo> --repo tontojil/PerfeckCode
+> ```
+>
+> Checksum y attestation no responden la misma pregunta: el checksum confirma
+> integridad, la attestation confirma procedencia. Si el paso de attestation
+> falla, los artefactos del release se publican igual, pero el job del workflow
+> **falla en rojo** y la provenance ausente queda visible; un `gh attestation
+> verify` que falla puede significar que la attestation no se produjo o que el
+> archivo no salió de este repositorio — la diferencia se ve comprobando si la
+> corrida del workflow de release estuvo verde.
 
 ## Qué verifica y qué instala cada vía
 
