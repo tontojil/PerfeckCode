@@ -11,7 +11,7 @@
     ],
     "text": {
       "base": "$hue.neutral.200",
-      "muted": "$hue.neutral.400",
+      "muted": "$hue.neutral.300",
       "faint": "$hue.neutral.400",
       "action": {
         "primary": {
@@ -181,7 +181,7 @@
     },
     "@dialog": {
       "background": {
-        "base": "$background.raised.base"
+        "base": "$background.raised.max"
       }
     }
   },
