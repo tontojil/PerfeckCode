@@ -26,6 +26,7 @@ __pycache__/
 venv/
 dist/
 build/
+!internal/assets/skills/compliance-cl/references/build/
 coverage/
 .npm/
 
@@ -41,3 +42,5 @@ coverage/
 Thumbs.db
 .vscode/
 .idea/
+# Referencias externas clonadas para auditoria (solo local, nunca versionar)
+/.refs/

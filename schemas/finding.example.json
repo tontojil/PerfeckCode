@@ -1,0 +1,75 @@
+{
+  "id": "F-001",
+  "ruleId": "sql-injection",
+  "severity": "high",
+  "confidence": 0.9,
+  "path": "internal/service/users.go",
+  "lineStart": 12,
+  "lineEnd": 14,
+  "title": "Un usuario autenticado puede leer perfiles ajenos inyectando el identificador en la consulta",
+  "body": "El endpoint de búsqueda construye la consulta concatenando el filtro enviado por el usuario. Un valor con comillas cambia la cláusula WHERE y devuelve filas de otros usuarios. El hallazgo se reproduce con un filtro estático que no altera el resultado esperado.",
+  "codeEvidence": [
+    {
+      "id": "request-filter",
+      "label": "Filtro controlado por el usuario",
+      "path": "internal/service/users.go",
+      "startLine": 12,
+      "endLine": 13,
+      "language": "go",
+      "role": "user_input",
+      "code": "func SearchUsers(w http.ResponseWriter, r *http.Request) {\n    filter := r.URL.Query().Get(\"name\")",
+      "explanation": "El valor de name llega sin validar desde la query string y es la entrada controlada por el atacante."
+    },
+    {
+      "id": "query-build",
+      "label": "Consulta concatenada sin parametrizar",
+      "path": "internal/service/users.go",
+      "startLine": 14,
+      "endLine": 16,
+      "language": "go",
+      "role": "root_control",
+      "code": "    query := \"SELECT id, name FROM users WHERE name LIKE '\" + filter + \"'\"\n    rows, err := db.Query(query)",
+      "explanation": "La concatenación permite cerrar la comilla y añadir condiciones; el control ausente es la parametrización de la consulta."
+    },
+    {
+      "id": "row-read",
+      "label": "Las filas leídas incluyen perfiles ajenos",
+      "path": "internal/service/users.go",
+      "startLine": 18,
+      "endLine": 19,
+      "language": "go",
+      "role": "outcome",
+      "code": "    for rows.Next() {\n        _ = rows.Scan(&id, &name)",
+      "explanation": "Las filas que sobreviven a la consulta alterada se serializan al llamador, que observa datos de otros usuarios."
+    },
+    {
+      "id": "expected-parameterized",
+      "label": "Consulta parametrizada equivalente",
+      "path": "internal/service/users.go",
+      "startLine": 26,
+      "endLine": 27,
+      "language": "go",
+      "role": "expected_control",
+      "code": "    rows, err := db.Query(\"SELECT id, name FROM users WHERE name LIKE ?\", \"%\"+filter+\"%\")",
+      "explanation": "La misma funcionalidad escrita con placeholder mantiene el filtro como dato. La ruta vulnerable necesita este mismo control."
+    }
+  ],
+  "rootCause": {
+    "summary": "La búsqueda construye la cláusula WHERE concatenando el filtro del usuario en lugar de parametrizarla, así el filtro controlado llega hasta la base de datos como código.",
+    "evidenceRefs": [
+      "request-filter",
+      "query-build",
+      "row-read",
+      "expected-parameterized"
+    ]
+  },
+  "remediationTests": [
+    "Un filtro con comilla simple no altera el conjunto de filas devuelto frente al filtro saneado equivalente.",
+    "La búsqueda por un nombre existente sigue devolviendo las filas esperadas después del cambio."
+  ],
+  "preventiveControls": [
+    "Prohibir la concatenación de entrada en sentencias SQL con una regla lint en CI.",
+    "Centralizar todo acceso a la base de datos en un paquete que solo acepte consultas parametrizadas."
+  ],
+  "status": "open"
+}

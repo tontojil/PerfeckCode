@@ -11,3 +11,5 @@ Follow this process:
 4. **Validate**: check against rules in `rules/common/`.
 
 Don't write code in this phase. Design and plan only.
+
+**Puerta de ambigüedad:** si el pedido deja preguntas sin resolver, complete `templates/sdd-ambiguedad.md` antes de este planning — no se planifica con la compuerta excedida.

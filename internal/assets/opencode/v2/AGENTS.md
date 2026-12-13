@@ -129,3 +129,17 @@ y vive en `~/.claude/skills/<nombre>/SKILL.md`, léala con Read.
 - Revisión de código: `ocr` como primera pasada sobre el diff; luego delegue al `subagent` `revisor-codigo` para el juicio profundo. Ver README raíz, sección «Revisión de código reforzada con OCR».
 - Delegación Gemini: skill `delega-gemini` (agy -p headless con Carbon/Argon/Hydrogen) + agente `orquestador-gemini`.
 - En caso de conflicto, prevalece la indicación del docente.
+
+## Minimalismo: la escalera antes de escribir
+
+Antes de escribir código, baje la escalera en orden y deténgase en el primer "sí": ¿necesita
+existir? -> ¿ya existe en este repo? -> ¿librería estándar del lenguaje? -> ¿feature nativo de la
+plataforma? -> ¿dependencia ya instalada? -> ¿una sola línea? Solo entonces escriba lo mínimo que
+funciona. Si la lógica tiene rama, bucle, parser, dinero o seguridad, el mínimo incluye 1 test pequeño.
+
+Perezoso con la solución, nunca con la lectura. El minimalismo no autoriza a saltarse nada: ni la lectura
+del código que toca, ni el test que el repo exige, ni la validación en fronteras de confianza, ni el manejo
+de pérdida de datos, ni la accesibilidad, ni las verificaciones que el pedido exige. Todo atajo deliberado
+se marca en un comentario `shortcut:` que anota cuándo revisarlo; nada de código para el caso hipotético.
+
+La escalera es una adaptación de DietrichGebert/ponytail (MIT); este repositorio adapta la idea.

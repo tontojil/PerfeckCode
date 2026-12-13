@@ -8,10 +8,10 @@
   "commands_v1": 6,
   "commands_v2": 6,
   "commands_claude": 4,
-  "skills_base": 103,
+  "skills_base": 107,
   "skills_contrib": 24,
   "hooks": 6,
-  "templates": 7,
-  "rules_common": 5,
+  "templates": 11,
+  "rules_common": 6,
   "rules_antigravity": 2
 }

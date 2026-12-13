@@ -1,0 +1,241 @@
+{
+  "note": "Ratchet congelado: cada entrada es deuda tecnica medida, no una aprobacion. Congela el tamanio actual (techo) de skills cuyos SKILL.md superan el tope Codex de 8192 B y de directorios de skill que superan el presupuesto estructural de 524288 B. Las entradas solo pueden bajar: si una skill vuelve a quedar en o bajo su tope, la entrada esta podrida y debe borrarse del baseline (limits_test.go falla hasta limpiarla). Ningun skill nuevo puede entrar en el baseline.",
+  "largest_skill_dir_bytes": 1364472,
+  "dir_budget_note": "Presupuesto de directorio en uso: 524288 B (512 KiB, tope estructural propio). Maximo real medido hoy: 1364472 B (compliance-cl), congelado en largest_skill_dir_bytes y solo puede bajar. Las entradas de skill_dirs congelan los directorios que hoy superan el presupuesto de 524288 B.",
+  "skill_bodies": [
+    {
+      "path": "skills/android-arquitectura-limpia/SKILL.md",
+      "frozen_bytes": 14266
+    },
+    {
+      "path": "skills/android-interfaz-compose/SKILL.md",
+      "frozen_bytes": 9239
+    },
+    {
+      "path": "skills/avoid-ai-writing/SKILL.md",
+      "frozen_bytes": 33205
+    },
+    {
+      "path": "skills/buen-gusto-diseno/SKILL.md",
+      "frozen_bytes": 17485
+    },
+    {
+      "path": "skills/buscar-habilidades/SKILL.md",
+      "frozen_bytes": 8717
+    },
+    {
+      "path": "skills/chile/SKILL.md",
+      "frozen_bytes": 9980
+    },
+    {
+      "path": "skills/compliance-cl/SKILL.md",
+      "frozen_bytes": 8984
+    },
+    {
+      "path": "skills/constructor-mcp/SKILL.md",
+      "frozen_bytes": 13291
+    },
+    {
+      "path": "skills/creador-habilidades/SKILL.md",
+      "frozen_bytes": 9756
+    },
+    {
+      "path": "skills/delega-gemini/SKILL.md",
+      "frozen_bytes": 11191
+    },
+    {
+      "path": "skills/desarrollador-unity/SKILL.md",
+      "frozen_bytes": 9574
+    },
+    {
+      "path": "skills/diseno-api/SKILL.md",
+      "frozen_bytes": 11017
+    },
+    {
+      "path": "skills/diseno-frontend/SKILL.md",
+      "frozen_bytes": 14833
+    },
+    {
+      "path": "skills/diseno-taste-frontend/SKILL.md",
+      "frozen_bytes": 13374
+    },
+    {
+      "path": "skills/escritura-humana/SKILL.md",
+      "frozen_bytes": 9871
+    },
+    {
+      "path": "skills/estilo-informes/SKILL.md",
+      "frozen_bytes": 16566
+    },
+    {
+      "path": "skills/experto-go/SKILL.md",
+      "frozen_bytes": 11115
+    },
+    {
+      "path": "skills/experto-laravel/SKILL.md",
+      "frozen_bytes": 10301
+    },
+    {
+      "path": "skills/experto-node/SKILL.md",
+      "frozen_bytes": 9638
+    },
+    {
+      "path": "skills/gsap-animacion-scroll/SKILL.md",
+      "frozen_bytes": 8721
+    },
+    {
+      "path": "skills/gsap-basico/SKILL.md",
+      "frozen_bytes": 9769
+    },
+    {
+      "path": "skills/gsap-complementos/SKILL.md",
+      "frozen_bytes": 11918
+    },
+    {
+      "path": "skills/gsap-react/SKILL.md",
+      "frozen_bytes": 9073
+    },
+    {
+      "path": "skills/gsap-rendimiento/SKILL.md",
+      "frozen_bytes": 9705
+    },
+    {
+      "path": "skills/gsap-vue-svelte/SKILL.md",
+      "frozen_bytes": 10714
+    },
+    {
+      "path": "skills/humanizer/SKILL.md",
+      "frozen_bytes": 28833
+    },
+    {
+      "path": "skills/imagemagick/SKILL.md",
+      "frozen_bytes": 9041
+    },
+    {
+      "path": "skills/inacap/SKILL.md",
+      "frozen_bytes": 23270
+    },
+    {
+      "path": "skills/informe-maestro/SKILL.md",
+      "frozen_bytes": 17273
+    },
+    {
+      "path": "skills/iniciacion-fuzzing/SKILL.md",
+      "frozen_bytes": 8654
+    },
+    {
+      "path": "skills/kotlin-corutinas-flujos/SKILL.md",
+      "frozen_bytes": 13007
+    },
+    {
+      "path": "skills/mejorar-prompt/SKILL.md",
+      "frozen_bytes": 8944
+    },
+    {
+      "path": "skills/mobile-native/SKILL.md",
+      "frozen_bytes": 16904
+    },
+    {
+      "path": "skills/next-bundle-optimizer/SKILL.md",
+      "frozen_bytes": 12455
+    },
+    {
+      "path": "skills/pandoc/SKILL.md",
+      "frozen_bytes": 10698
+    },
+    {
+      "path": "skills/patrones-backend-dotnet/SKILL.md",
+      "frozen_bytes": 11307
+    },
+    {
+      "path": "skills/patrones-despliegue/SKILL.md",
+      "frozen_bytes": 9397
+    },
+    {
+      "path": "skills/patrones-diseno-python/SKILL.md",
+      "frozen_bytes": 12009
+    },
+    {
+      "path": "skills/patrones-django/SKILL.md",
+      "frozen_bytes": 10535
+    },
+    {
+      "path": "skills/pdf/SKILL.md",
+      "frozen_bytes": 10672
+    },
+    {
+      "path": "skills/postgres-produccion/SKILL.md",
+      "frozen_bytes": 8976
+    },
+    {
+      "path": "skills/pptx/SKILL.md",
+      "frozen_bytes": 13951
+    },
+    {
+      "path": "skills/pruebas-apps-moviles/SKILL.md",
+      "frozen_bytes": 10806
+    },
+    {
+      "path": "skills/pruebas-e2e/SKILL.md",
+      "frozen_bytes": 8884
+    },
+    {
+      "path": "skills/revision-codigo/SKILL.md",
+      "frozen_bytes": 10102
+    },
+    {
+      "path": "skills/sistematizacion-uc/SKILL.md",
+      "frozen_bytes": 15603
+    },
+    {
+      "path": "skills/stitch-extraer-diseno/SKILL.md",
+      "frozen_bytes": 9958
+    },
+    {
+      "path": "skills/stitch-generar-diseno/SKILL.md",
+      "frozen_bytes": 15073
+    },
+    {
+      "path": "skills/swift/SKILL.md",
+      "frozen_bytes": 11791
+    },
+    {
+      "path": "skills/tanstack-query/SKILL.md",
+      "frozen_bytes": 9453
+    },
+    {
+      "path": "skills/test-driven-development/SKILL.md",
+      "frozen_bytes": 9867
+    },
+    {
+      "path": "skills/xlsx/SKILL.md",
+      "frozen_bytes": 15258
+    },
+    {
+      "path": "skills/zod/SKILL.md",
+      "frozen_bytes": 10751
+    }
+  ],
+  "skill_dirs": [
+    {
+      "path": "skills/api-claude",
+      "frozen_bytes": 1180227
+    },
+    {
+      "path": "skills/compliance-cl",
+      "frozen_bytes": 1364472
+    },
+    {
+      "path": "skills/docx",
+      "frozen_bytes": 1166249
+    },
+    {
+      "path": "skills/pptx",
+      "frozen_bytes": 1141792
+    },
+    {
+      "path": "skills/xlsx",
+      "frozen_bytes": 1096858
+    }
+  ]
+}

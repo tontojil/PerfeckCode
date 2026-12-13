@@ -11,7 +11,7 @@ internal/assets               Única fuente instalable (go:embed)
   claude/                     agentes, comandos, hooks, rules, templates, output-styles, scripts
   opencode/v1/                perfil opencode actual (primario tonto-jil)
   opencode/v2/                perfil OpenCode 2.0 (primario perfeck) + tests bun no embebidos
-  skills/                     103 base + 24 contrib
+  skills/                     106 base + 24 contrib (130 en total)
 internal/catalog              Componentes (fuente embed → destino home) y ExpectedCounts
 internal/installer            Copia con respaldo .backup-<fecha>; settings.json inmutable
 internal/doctor               VerifyEmbed (conteos/archivos clave) y VerifyInstalled
@@ -24,9 +24,13 @@ contracts/manifest.json       Contrato de conteos espejo de catalog.Expected (te
 
 1. `perfeckcode install --version v1|v2` resuelve el plan desde `catalog.Plan`.
 2. Cada destino existente se mueve primero a `<destino>.backup-<marca>` (nombre único si colisiona).
-3. Se copia desde el embed; `.sh`/`.py` quedan ejecutables.
+3. Se copia desde el embed; `.sh`/`.py`/`.cmd` quedan ejecutables.
 4. `settings.json` solo se crea desde la plantilla si no existe (paridad con `install.ps1` original).
 5. Destinos con padre simbólico se rechazan (misma protección que el migrador V2 en JS).
+
+## Ciclo de vida de los hooks (Claude Code)
+
+Los 6 hooks de `claude/hooks/` se instalan en `~/.claude/hooks/` y quedan ejecutables, pero solo corren si `settings.json` los declara: es la plantilla (`settings.template.json`) la que los cablea a sus eventos, y el instalador la renderiza al crear el settings (nunca lo sobrescribe si ya existe). Todos los comandos van por el despachador políglota `~/.claude/scripts/run-hook.cmd` (patrón MIT de obra/superpowers, T4): el hook se declara por nombre corto detrás de `run-hook.cmd` y el despachador lo resuelve contra el dir `hooks/` hermano del suyo. El archivo es un políglota cmd/bash: en Linux y macOS la línea de comandos del harness lo interpreta como script POSIX (proólogo `:;`) y ejecuta el hook con el mismo stdin/stdout/stderr y código de salida; en Windows corre la rama `cmd.exe`, que busca un bash real de Git for Windows (system-wide, per-user en `%LOCALAPPDATA%`, o en PATH vía `where.exe` excluyendo los shims de WSL de System32/Sysnative/WindowsApps) y ejecuta el hook con él. S10: si no hay shell o intérprete, el despachador avisa en stderr y sale con error (nunca exit 0 en silencio) — un guardia PreToolUse que no corre no es un guardia que pasa; un script inexistente falla alto con exit 127. Cada script declara su evento en su encabezado: `validate-safe-ops.sh` es PreToolUse con matcher `Bash` (bloquea comandos peligrosos antes de ejecutarlos, fail-closed), `secret-detect.sh` es UserPromptSubmit (detecta secrets en el prompt antes de enviarlo al modelo), `check-auto-save-stash.sh` y `handoff-session-start.py` son SessionStart (avisos de stashes e inyección de HANDOFF.md), y `handoff-stop.sh` y `stop-check-pending.sh` son Stop (recordatorio de handoff y cambios sin commitear). El hook Python lleva el intérprete DETRÁS del despachador (`run-hook.cmd {{PERFECKCODE_PYTHON}} handoff-session-start.py`): el despachador re-resuelve un `python3`/`python` suelto con el descubrimiento filtrado para no caer en el alias de Microsoft Store de Windows. El render sustituye `{{PERFECKCODE_CLAUDE_HOME}}` por el claude home real con barras forward (bash en Windows las acepta) y `{{PERFECKCODE_PYTHON}}` por el intérprete Python que resuelve el probe inyectable (`python3`, `python` o `py -3`); un placeholder sin resolver aborta el componente con error en vez de escribir un comando roto. `doctor --installed` cierra el ciclo: valida que el settings instalado sea JSON, que cada comando del despachador declare un script y que el hook resuelto exista (fallo con la ruta exacta) y que el wiring coincida con la plantilla renderizada; un settings sin hooks es aviso, no fallo, porque el archivo es del usuario.
 
 ## Lo que NO migra a Go (a propósito)
 
@@ -40,11 +44,11 @@ Mismas rutas reales que codifica gentle-ai en sus adapters, con capas propias de
 - **Codex** (`~/.codex`, o `$CODEX_HOME`): `AGENTS.md` global (mayúsculas, lo exige el CLI), 34 agentes custom **TOML** generados desde los agentes fuente (`codex/tools/gen-agents.mjs`; `doctor` valida estructura y CI parsea), skills en `~/.codex/skills/` (mismo árbol `SKILL.md`) y `config.toml` con MCP context7 creado **solo si no existe** (KindSettings: jamás pisa tu config).
 - **Antigravity/agy** (root compartido `~/.gemini/config` de CLI 1.4+ y desktop): 2 rules always-on partidas por tamaño (`perfeckcode-core` + `perfeckcode-delegacion`, adaptadas desde el `AGENTS.md` V2 con rutas/destinatario de este cliente), 34 agentes MD generados, skills y `mcp_config.json` (context7) solo si no existe.
 
-Más allá de gentle-ai: un solo `perfeckcode install` deja los cuatro clientes (opencode V1/V2, Claude, Codex, Antigravity) con los mismos 34 agentes y 127 skills, y `doctor --installed` verifica por hash los cuatro destinos, no solo conteos.
+Más allá de gentle-ai: un solo `perfeckcode install` deja los cuatro clientes (opencode V1/V2, Claude, Codex, Antigravity) con los mismos 34 agentes y 130 skills, y `doctor --installed` verifica por hash los cuatro destinos, no solo conteos.
 
 ## Gobernanza y optimizaciones (de gentle-ai)
 
-- Skills: `doctor` valida cada `SKILL.md` (frontmatter con `name` == carpeta —soporta block scalars YAML— y `description` no trivial) y que `skill-registry.md` liste las 127 skills. Es el equivalente al skillregistry de gentle-ai, sin tocar el contenido de las skills.
+- Skills: `doctor` valida cada `SKILL.md` (frontmatter con `name` == carpeta —soporta block scalars YAML— y `description` no trivial) y que `skill-registry.md` liste las 130 skills. Es el equivalente al skillregistry de gentle-ai, sin tocar el contenido de las skills.
 - Instalador: escritura atómica (temporal + rename, nunca destino truncado) y salto de componentes idénticos por hash sha256 (reinstalar sin cambios no crea respaldos).
 - Contratos: `contracts/manifest.schema.json` fija las claves del manifiesto; un test de Go valida manifiesto contra schema, catálogo y embed.
 - Repo: templates de issue/PR, `renovate.json`, workflow de release por tag `v*` (GoReleaser), `AI_POLICY.md` y ADRs en `docs/decisions/`. Actions fijadas a SHA completo con comentario de versión.

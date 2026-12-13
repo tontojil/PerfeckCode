@@ -19,6 +19,12 @@ jobs:
     name: GoReleaser
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
+      # Para la attestation de build provenance (SLSA) de actions/attest-build-provenance:
+      # el OIDC token del job firma la provenance y el paso la sube al store de attestations.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,9 +40,34 @@ jobs:
             echo "::error::El tag no está contenido en main; producción solo se publica desde main."
             exit 1
           fi
+      # Puerta previa al publish: una config inválida falla aquí, no a mitad
+      # del release con artefactos ya publicados.
+      - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
+        with:
+          version: "~> v2"
+          args: check
       - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
         with:
           version: "~> v2"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Attestation de provenance (SLSA) de todos los artefactos publicados:
+      # archives (tar.gz/zip), checksums.txt y los binarios crudos por plataforma
+      # que GoReleaser deja en dist/<os>_<arch>/. Se firma vía OIDC (sin clave
+      # privada ni secreto) y se verifica después con
+      # `gh attestation verify <archivo> --repo tontojil/PerfeckCode`.
+      # Corre DESPUÉS del publish: si falla, el release ya está publicado pero el
+      # job va en rojo (sin continue-on-error): la regla S10 exige fail-closed, y
+      # un job verde con provenance ausente en silencio es exactamente el caso
+      # fail-open que prohíbe. `gh attestation verify` delata qué artefactos
+      # no recibieron attestation.
+      - name: Attest build provenance de los artefactos del release
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/perfeckcode_*_*.tar.gz
+            dist/perfeckcode_*_*.zip
+            dist/checksums.txt
+            dist/*/perfeckcode
+            dist/*/perfeckcode.exe

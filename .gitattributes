@@ -1,9 +1,29 @@
-# Normalizar fines de linea a LF en el repositorio
-* text=auto
+# Normalizar fines de linea a LF en el repositorio, en cualquier maquina.
+#
+# eol=lf en la regla general: text=auto solo evita que git meta CRLF al
+# commit, pero con core.autocrlf=true (el default de los runners
+# windows-latest) el CHECKOUT materializaba CRLF en todo lo text-ambiguo
+# (*.md incluido). Esos bytes entran al binario por go:embed: el mismo
+# commit instalaba skills 440 B mas grandes en Windows (CR por linea) y un
+# SKILL.md que cabe en el tope Codex de 8 KiB en Linux lo rompia alla.
+# Con eol=lf todo texto consulta LF sin importar el autocrlf local.
+* text=auto eol=lf
 
 # Scripts: LF para Bash, CRLF para PowerShell
 *.sh text eol=lf
 *.ps1 text eol=crlf
+
+# Políglota bash/cmd: el ending LF es load-bearing porque lo ejecutan /bin/sh y cmd.exe
+*.cmd text eol=lf
+
+# Código y contratos: LF obligatorio. Con core.autocrlf=true (el default
+# de los runners windows-latest) un checkout materializaba CRLF en *.go
+# y gofmt -l rechazaba todo el árbol; los workflows y los JSON de
+# contratos no deben poder derivar a CRLF tampoco.
+*.go text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
 
 # Binarios de documentos y medios
 *.png binary

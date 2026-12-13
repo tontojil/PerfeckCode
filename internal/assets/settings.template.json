@@ -7,6 +7,47 @@
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "haiku"
   },
   "includeCoAuthoredBy": false,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/scripts/run-hook.cmd validate-safe-ops.sh" }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/scripts/run-hook.cmd secret-detect.sh" }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/scripts/run-hook.cmd check-auto-save-stash.sh" }
+        ]
+      },
+      {
+        "hooks": [
+          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/scripts/run-hook.cmd {{PERFECKCODE_PYTHON}} handoff-session-start.py" }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/scripts/run-hook.cmd handoff-stop.sh" }
+        ]
+      },
+      {
+        "hooks": [
+          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/scripts/run-hook.cmd stop-check-pending.sh" }
+        ]
+      }
+    ]
+  },
   "outputStyle": "tonto-jil",
   "permissions": {
     "allow": ["Read", "Grep", "Glob", "Write", "Edit", "WebFetch"],

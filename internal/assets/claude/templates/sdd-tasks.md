@@ -14,6 +14,7 @@
 - **[P]**: Puede ejecutarse en paralelo (diferentes archivos, sin dependencias)
 - **[US<n>]**: A qué user story pertenece (US1, US2, US3)
 - Incluir paths exactos en las descripciones
+- Cada tarea lleva una fila en el mapa de verificación: `specs/{{FEATURE_NAME}}/mapa-verificacion.md` (plantilla `sdd-mapa-verificacion.md`)
 
 ---
 

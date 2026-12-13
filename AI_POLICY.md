@@ -14,7 +14,7 @@ PerfeckCode acepta contribuciones asistidas por IA, pero el humano que las enví
 
 ## Revisión y atribución
 
-- Nada de huella de IA en commits: sin `Co-Authored-By` ni variantes (lo bloquea el hook `commit-msg`).
+- Nada de huella de IA en commits: sin `Co-Authored-By` ni variantes (el hook PreToolUse `validate-safe-ops` bloquea el comando `git commit` que la contenga; `--no-verify` está prohibido).
 - La primera pasada es determinista y barata (`ci-verify.yml` + OCR sobre el diff); el juicio final es del revisor. «OCR sin hallazgos» nunca es aprobación de merge.
 
 ## Calidad de la entrega

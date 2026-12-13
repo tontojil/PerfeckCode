@@ -30,7 +30,7 @@ One-line definitions of the terms used across this repo's docs and issue templat
 | [`edit` mode](SKILL.md#modes) | Edits a prose file in place with minimal, targeted changes. |
 | [Context profile](references/patterns.md#context-profiles) | The audience hint (`linkedin`, `blog`, `technical-blog`, `investor-email`, `docs`, `casual`) that sets how strict each rule is. |
 | [Voice profile](references/patterns.md#voice-profiles) | The optional persona (`casual`, `professional`, `technical`, `warm`, `blunt`) that sets how the prose should sound. Independent of the context profile. |
-| [Register](.github/ISSUE_TEMPLATE/false_positive.yml) | The kind of writing: blog, docs, email, social post, and so on. Both issue templates ask for it because a rule that holds in one register can misfire in another. |
+| Register | The kind of writing: blog, docs, email, social post, and so on. Both issue templates ask for it because a rule that holds in one register can misfire in another. |
 | [Self-reference escape hatch](SKILL.md#self-reference-escape-hatch) | Quoted examples, code blocks, and text marked as illustrative are exempt from flagging, so writing *about* AI patterns is not scored for them. |
 
 ## Detector options

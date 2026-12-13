@@ -1,6 +1,6 @@
 # PerfeckCode - Agent Skills Index
 
-Índice de skills del repositorio (patrón gentle-ai). Al trabajar en este repo, cargue la skill (`internal/assets/skills/<nombre>/SKILL.md`) antes de escribir código sobre ese tema. La fuente instalable de cada skill es `internal/assets/skills/`; `internal/assets/skill-registry.md` es el índice completo (103 base + 24 contrib).
+Índice de skills del repositorio (patrón gentle-ai). Al trabajar en este repo, cargue la skill (`internal/assets/skills/<nombre>/SKILL.md`) antes de escribir código sobre ese tema. La fuente instalable de cada skill es `internal/assets/skills/`; `internal/assets/skill-registry.md` es el índice completo (106 base + 24 contrib).
 
 ## Ramas
 
@@ -30,3 +30,6 @@
 | Assets instalables | `internal/assets/` (embed `go:embed`; tests V2 no embebidos) |
 | Contrato de conteos | `contracts/manifest.json` (verificado por `catalog_test.go`) |
 | Instalador seguro | `internal/installer/` (respaldo `.backup-*`; `settings.json` nunca se sobrescribe) |
+| Portabilidad de acciones por CLI | `docs/portabilidad-cli.md` (tablas acción→herramienta; origen `obra/superpowers`) |
+| Evals de enrutamiento de skills | `docs/evals.md` + `evals/skills-routing.json` (validados por `TestSkillsRouting` en `internal/catalog/`) |
+| Contrato de tema OpenCode v2 | `docs/opencode-theming.md` + `internal/assets/opencode/v2/themes/perfeckcode.json` |

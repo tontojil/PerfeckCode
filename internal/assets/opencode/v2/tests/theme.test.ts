@@ -133,7 +133,7 @@ function contrast(foreground: string, background: string) {
 describe("PerfeckCode native V2.1.2 theme", () => {
   test("parses a complete base, dark palette, states and contextual colors without host defaults", async () => {
     const resolved = parse(await theme())
-    expect(resolved.dialogColor("background.base")).toBe("#141419")
+    expect(resolved.dialogColor("background.base")).toBe("#2a2a30")
     expect(resolved.color("background.base")).toBe("#0a0a0d")
     expect(resolved.categorical[0]).toBe("blue")
   })
@@ -146,7 +146,8 @@ describe("PerfeckCode native V2.1.2 theme", () => {
       "background.raised.high": "#1f1f25",
       "background.formfield.base": "#1f1f25",
       "text.base": "#e6e4e0",
-      "text.muted": "#8b8b93",
+      "text.muted": "#b6b5b2",
+      "text.faint": "#8b8b93",
       "markdown.heading": "#e6b36a",
       "syntax.keyword": "#e6b36a",
       "text.formfield.$focused": "#7aa2f7",
@@ -180,6 +181,26 @@ describe("PerfeckCode native V2.1.2 theme", () => {
           .toBeGreaterThanOrEqual(4.5)
       }
     }
+  })
+
+  test("maps the AionUi semantic role catalogue: distinct text steps, elevated dialog fill, border base", async () => {
+    const { color, dialogColor, hue } = parse(await theme())
+    // Text roles primary/secondary/disabled are three distinct gray ramp steps.
+    expect(color("text.base")).toBe(hue.neutral["200"])
+    expect(color("text.muted")).toBe(hue.neutral["300"])
+    expect(color("text.faint")).toBe(hue.neutral["400"])
+    expect(new Set([color("text.base"), color("text.muted"), color("text.faint")]).size).toBe(3)
+    // Faint (disabled-role) text still clears 4.5:1 on the surfaces it normally renders on.
+    for (const surface of ["background.base", "background.raised.base", "background.raised.high"]) {
+      for (const text of ["text.base", "text.muted", "text.faint"]) {
+        expect(contrast(color(text), color(surface))).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+    // Dialog fill is a distinct, elevated surface (catalogue --dialog-fill-0), not the panel fill.
+    expect(dialogColor("background.base")).not.toBe(color("background.base"))
+    expect(dialogColor("background.base")).toBe(color("background.raised.max"))
+    // The single border role keeps the catalogue border-base tone.
+    expect(color("border.base")).toBe("#33333a")
   })
 
   test("dark hue scales follow V2 light-to-dark contrast direction", async () => {

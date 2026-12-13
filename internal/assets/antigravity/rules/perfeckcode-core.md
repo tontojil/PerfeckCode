@@ -47,3 +47,17 @@ la primera; traduce la jerga cuando el usuario no sea técnico.
 - Comandos: `/verify` antes de declarar listo, `/ralph` para tareas largas
   que requieren iterar hasta DONE.
 
+
+## Minimalismo: la escalera antes de escribir
+
+Antes de escribir código, baje la escalera en orden y deténgase en el primer "sí": ¿necesita
+existir? -> ¿ya existe en este repo? -> ¿librería estándar del lenguaje? -> ¿feature nativo de la
+plataforma? -> ¿dependencia ya instalada? -> ¿una sola línea? Solo entonces escriba lo mínimo que
+funciona. Si la lógica tiene rama, bucle, parser, dinero o seguridad, el mínimo incluye 1 test pequeño.
+
+Perezoso con la solución, nunca con la lectura. El minimalismo no autoriza a saltarse nada: ni la lectura
+del código que toca, ni el test que el repo exige, ni la validación en fronteras de confianza, ni el manejo
+de pérdida de datos, ni la accesibilidad, ni las verificaciones que el pedido exige. Todo atajo deliberado
+se marca en un comentario `shortcut:` que anota cuándo revisarlo; nada de código para el caso hipotético.
+
+La escalera es una adaptación de DietrichGebert/ponytail (MIT); este repositorio adapta la idea.
