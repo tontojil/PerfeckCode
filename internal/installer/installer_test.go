@@ -1323,3 +1323,21 @@ func TestCodexConfigInlineRechazada(t *testing.T) {
 		})
 	}
 }
+
+// TestMensajeLockRutaPegable (T12): el mensaje que sugiere eliminar el
+// lock huérfano a mano incrusta la ruta en forma pegable en el shell del
+// usuario (QuotePath): copiar y pegar funciona con espacios y backslashes.
+func TestMensajeLockRutaPegable(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	release, err := installer.AcquireLock(home, time.Minute)
+	if err != nil {
+		t.Fatalf("tomar el lock: %v", err)
+	}
+	defer release()
+	if _, err := installer.AcquireLock(home, time.Minute); err == nil {
+		t.Fatal("un segundo AcquireLock debía fallar")
+	} else if !strings.Contains(err.Error(), installer.QuotePath(rutaLock(home))) {
+		t.Fatalf("el error debía nombrar el lock en forma pegable %s: %v", installer.QuotePath(rutaLock(home)), err)
+	}
+}

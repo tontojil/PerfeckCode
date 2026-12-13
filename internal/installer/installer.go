@@ -518,7 +518,10 @@ func backup(destino, sufijo string, t time.Time, source BackupSource, opts Optio
 	if err != nil {
 		return "", false, err
 	}
-	if err := os.Rename(destino, bk); err != nil {
+	// El rename es idempotente (si falla, el destino sigue intacto y bk
+	// sigue libre) y es el punto donde un editor, un antivirus o el shell
+	// del usuario sostienen el árbol a reemplazar (T12): reintento acotado.
+	if err := retryFS(func() error { return os.Rename(destino, bk) }); err != nil {
 		return "", false, fmt.Errorf("respaldar %s: %w", destino, err)
 	}
 	if err := RecordBackup(bk, source, t, key); err != nil {
@@ -539,12 +542,14 @@ func backup(destino, sufijo string, t time.Time, source BackupSource, opts Optio
 func checkNoSymlink(destino, limite string) error {
 	limite = filepath.Clean(limite)
 	// El destino mismo también puede ser un symlink, no solo un padre.
+	// La ruta va pegable (QuotePath): el usuario la copia a su shell para
+	// resolverla a mano (T12).
 	if info, err := os.Lstat(destino); err == nil && info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("destino con enlace simbólico, instale manualmente: %s", destino)
+		return fmt.Errorf("destino con enlace simbólico, instale manualmente: %s", QuotePath(destino))
 	}
 	for dir := filepath.Dir(destino); ; dir = filepath.Dir(dir) {
 		if info, err := os.Lstat(dir); err == nil && info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("destino con padre simbólico, instale manualmente: %s", dir)
+			return fmt.Errorf("destino con padre simbólico, instale manualmente: %s", QuotePath(dir))
 		}
 		if filepath.Clean(dir) == limite || filepath.Dir(dir) == dir {
 			return nil
@@ -670,7 +675,12 @@ func saveState(home string, st StateFile) error {
 	if err != nil {
 		return err
 	}
-	return writeDest(path, bytes.NewReader(append(raw, '\n')))
+	// writeDest es temporal + rename: repetir con un lector nuevo sobre
+	// los bytes ya en memoria es idempotente (T12).
+	contenido := append(raw, '\n')
+	return retryFS(func() error {
+		return writeDest(path, bytes.NewReader(contenido))
+	})
 }
 
 // PathHash calcula la huella de contenido de una ruta: sha256 de los
@@ -792,7 +802,9 @@ func AcquireLock(home string, staleAfter time.Duration) (func() error, error) {
 			viva = false
 		}
 		if viva {
-			return nil, fmt.Errorf("otra operación de install/uninstall está en curso sobre los mismos destinos (lock %s, iniciado %s por pid %d): espere a que termine; si quedó huérfano, elimine %s", path, quien.StartedAt.Format(time.RFC3339), quien.Pid, path)
+			// La ruta del lock va pegable (QuotePath): el usuario la copia
+			// a su shell para borrarla a mano (T12).
+			return nil, fmt.Errorf("otra operación de install/uninstall está en curso sobre los mismos destinos (lock %s, iniciado %s por pid %d): espere a que termine; si quedó huérfano, elimine %s", QuotePath(path), quien.StartedAt.Format(time.RFC3339), quien.Pid, QuotePath(path))
 		}
 		if intento >= 3 {
 			return nil, fmt.Errorf("no se pudo recuperar el lock huérfano %s tras %d intentos", path, intento)
@@ -1004,8 +1016,10 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 		} else if dedup {
 			// El respaldo más reciente ya preserva este contenido: eliminar
 			// el destino para que la copia lo reemplace completo, sin
-			// heredar archivos que el embed ya no trae.
-			if err := os.RemoveAll(dest); err != nil {
+			// heredar archivos que el embed ya no trae. RemoveAll es
+			// idempotente y el árbol puede estar sostenido un instante por
+			// otro proceso (T12): reintento acotado.
+			if err := retryFS(func() error { return os.RemoveAll(dest) }); err != nil {
 				return backups, omitidosPython, fmt.Errorf("%s: %w", c.Name, err)
 			}
 		}
@@ -1098,7 +1112,11 @@ func writeRendered(fsys fs.FS, c catalog.Component, dest, home string, probe fun
 	if err != nil {
 		return nil, err
 	}
-	return omitidos, writeDest(dest, bytes.NewReader(rendered))
+	// writeDest es temporal + rename: repetir la escritura completa con
+	// un lector nuevo sobre los bytes ya en memoria es idempotente (T12).
+	return omitidos, retryFS(func() error {
+		return writeDest(dest, bytes.NewReader(rendered))
+	})
 }
 
 // RenderSettings renderiza la plantilla de un componente KindSettings
@@ -1224,12 +1242,18 @@ func HookScriptName(cmd string) string {
 }
 
 func copyFile(fsys fs.FS, source, dest string) error {
-	in, err := fsys.Open(source)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	return writeDest(dest, in)
+	// writeDest es temporal + rename (idempotente: repetirla completa
+	// deja el mismo destino final), y reabrir la fuente en cada intento
+	// la hace re-ejecutable. El destino o el temporal pueden estar
+	// sostenidos un instante por otro proceso (T12): reintento acotado.
+	return retryFS(func() error {
+		in, err := fsys.Open(source)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		return writeDest(dest, in)
+	})
 }
 
 // writeDest escribe atómico: temporal en el mismo dir + rename, para que
@@ -1341,6 +1365,8 @@ func copyDir(fsys fs.FS, source, dest string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
-		return writeDest(target, in)
+		// copyFile ya trae el reintento acotado (T12): mismo camino que
+		// el resto de las copias de archivo.
+		return copyFile(fsys, path, target)
 	})
 }
