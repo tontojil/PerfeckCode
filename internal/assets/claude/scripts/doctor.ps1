@@ -3,6 +3,8 @@
 # Verifica la estructura dual V1/V2, conteos, archivos clave, encoding del lock y opencode.
 # Uso: powershell -ExecutionPolicy Bypass -File internal/assets/claude/scripts/doctor.ps1
 # Equivalente sin binario de `perfeckcode doctor`. Solo lee el repositorio.
+# Pensado para correr desde el árbol del repo: la copia instalada en
+# ~/.claude/scripts no resuelve la raíz (para eso use `perfeckcode doctor`).
 $ErrorActionPreference = "Continue"
 $script:Fallos = 0
 
@@ -42,15 +44,15 @@ function Verificar-Skills($Esperado) {
     # Cuenta solo directorios de skill con SKILL.md; skills/contrib es un contenedor.
     $Ruta = Join-Path $Repo "internal\assets\skills"
     if (-not (Test-Path -LiteralPath $Ruta)) {
-        Anotar-Fallo "skills/ no existe."
+        Anotar-Fallo "internal/assets/skills/ no existe."
         return
     }
     $Total = @(Get-ChildItem -Directory -LiteralPath $Ruta |
         Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName "SKILL.md") }).Count
     if ($Total -eq $Esperado) {
-        Write-Host "OK: skills/ tiene $Total skills con SKILL.md (esperado $Esperado)."
+        Write-Host "OK: internal/assets/skills/ tiene $Total skills con SKILL.md (esperado $Esperado)."
     } else {
-        Anotar-Fallo "skills/ tiene $Total skills con SKILL.md, se esperaban $Esperado."
+        Anotar-Fallo "internal/assets/skills/ tiene $Total skills con SKILL.md, se esperaban $Esperado."
     }
 }
 

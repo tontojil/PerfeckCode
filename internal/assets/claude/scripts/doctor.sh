@@ -3,6 +3,8 @@
 # Verifica la estructura dual V1/V2, conteos, archivos clave, encoding del lock y opencode.
 # Uso: bash internal/assets/claude/scripts/doctor.sh
 # Equivalente sin binario de `perfeckcode doctor`. Solo lee el repositorio.
+# Pensado para correr desde el árbol del repo: la copia instalada en
+# ~/.claude/scripts no resuelve la raíz (para eso use `perfeckcode doctor`).
 set -u
 set -o pipefail
 FALLOS=0
@@ -42,7 +44,7 @@ verificar_skills() {
 	# Cuenta solo directorios de skill con SKILL.md; skills/contrib es un contenedor.
 	local esperado="$1" ruta="$REPO/internal/assets/skills" total=0 d
 	if [ ! -d "$ruta" ]; then
-		anotar_fallo "skills/ no existe."
+		anotar_fallo "internal/assets/skills/ no existe."
 		return
 	fi
 	for d in "$ruta"/*/; do
@@ -50,9 +52,9 @@ verificar_skills() {
 		[ -f "$d/SKILL.md" ] && total=$((total + 1))
 	done
 	if [ "$total" -eq "$esperado" ]; then
-		echo "OK: skills/ tiene $total skills con SKILL.md (esperado $esperado)."
+		echo "OK: internal/assets/skills/ tiene $total skills con SKILL.md (esperado $esperado)."
 	else
-		anotar_fallo "skills/ tiene $total skills con SKILL.md, se esperaban $esperado."
+		anotar_fallo "internal/assets/skills/ tiene $total skills con SKILL.md, se esperaban $esperado."
 	fi
 }
 

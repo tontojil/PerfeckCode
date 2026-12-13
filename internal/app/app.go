@@ -69,16 +69,27 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-func newFlagSet(name string, stderr io.Writer) *flag.FlagSet {
+func newFlagSet(name string, stdout, stderr io.Writer) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	// Ayuda curada (no la autogenerada "Usage of install:") ante -h/errores.
-	fs.Usage = func() { fmt.Fprint(stderr, usage) }
+	// Ayuda curada (no la autogenerada "Usage of install:") ante -h, a
+	// stdout como el comando help; los errores de parseo van a stderr.
+	fs.Usage = func() { fmt.Fprint(stdout, usage) }
 	return fs
 }
 
+// rejectPositional rechaza args sobrantes tras Parse (p. ej. `install v2`
+// instalaría v1 en silencio si nadie los mira).
+func rejectPositional(fs *flag.FlagSet, stdout, stderr io.Writer) bool {
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "argumento no reconocido: %s\n\n%s", fs.Arg(0), usage)
+		return true
+	}
+	return false
+}
+
 func runInstall(args []string, stdout, stderr io.Writer) int {
-	fs := newFlagSet("install", stderr)
+	fs := newFlagSet("install", stdout, stderr)
 	version := fs.String("version", "v1", "perfil a instalar: v1 o v2")
 	home := fs.String("home", "", "home destino (defecto: home del usuario)")
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
@@ -87,6 +98,9 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
+		return 1
+	}
+	if rejectPositional(fs, stdout, stderr) {
 		return 1
 	}
 	plan, err := catalog.Plan(normalizeVersion(*version))
@@ -106,12 +120,12 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 	for _, b := range backups {
 		fmt.Fprintf(stdout, "Respaldo: %s\n", b)
 	}
-	fmt.Fprintf(stdout, "Listo. Reinicie opencode/Claude Code y pruebe: @depurador hola\n")
+	fmt.Fprintf(stdout, "Listo. Reinicie opencode, Claude Code, Codex y Antigravity y pruebe: @depurador hola\n")
 	return 0
 }
 
 func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
-	fs := newFlagSet(name, stderr)
+	fs := newFlagSet(name, stdout, stderr)
 	version := fs.String("version", "v1", "perfil para --installed: v1 o v2")
 	home := fs.String("home", "", "home a verificar con --installed")
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
@@ -121,6 +135,9 @@ func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
+		return 1
+	}
+	if rejectPositional(fs, stdout, stderr) {
 		return 1
 	}
 	problems := doctor.VerifyEmbed(assets.FS)
@@ -143,7 +160,7 @@ func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
 }
 
 func runUninstall(args []string, stdout, stderr io.Writer) int {
-	fs := newFlagSet("uninstall", stderr)
+	fs := newFlagSet("uninstall", stdout, stderr)
 	home := fs.String("home", "", "home destino")
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
 	codexDir := fs.String("codex-dir", "", "dir de Codex (defecto: CODEX_HOME o ~/.codex)")
@@ -152,6 +169,9 @@ func runUninstall(args []string, stdout, stderr io.Writer) int {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
+		return 1
+	}
+	if rejectPositional(fs, stdout, stderr) {
 		return 1
 	}
 	removed, err := uninstall.Run(uninstall.Options{

@@ -24,6 +24,8 @@ func TestExitCodes(t *testing.T) {
 		{"install v3", []string{"install", "--version", "v3"}, 1},
 		{"install -h", []string{"install", "-h"}, 0},
 		{"doctor --help", []string{"doctor", "--help"}, 0},
+		{"install posicional", []string{"install", "v2"}, 1},
+		{"doctor posicional", []string{"doctor", "x"}, 1},
 	}
 	for _, tc := range cases {
 		var out, errb bytes.Buffer

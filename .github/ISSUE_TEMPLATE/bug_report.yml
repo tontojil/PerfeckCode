@@ -16,6 +16,8 @@ body:
         - Perfil opencode V1 (tonto-jil)
         - Perfil opencode V2 (perfeck) / plugins
         - Claude Code (agentes/skills/reglas)
+        - Codex (~/.codex)
+        - Antigravity (~/.gemini/config)
         - CI / releases
         - Documentación
     validations:
