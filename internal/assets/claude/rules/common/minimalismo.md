@@ -45,3 +45,5 @@ A `shortcut:` without a revisit condition is open-ended debt. Unmarked omissions
 ## Verification
 
 The smallest change passes the same verification as any other change. Fresh evidence before "done".
+
+The ladder is adapted from DietrichGebert/ponytail (MIT); this repository adapts the idea.

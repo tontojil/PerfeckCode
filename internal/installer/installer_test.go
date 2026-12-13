@@ -87,8 +87,6 @@ func TestInstallSkipsIdentical(t *testing.T) {
 	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
 		Now: time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC), PythonProbe: probeFija("python3")}
 	plan := planReducido("opencode-v1-agents", "opencode-v1-commands")
-	planskip2 := 0 // ancla
-	_ = planskip2
 	backups, _, err := installer.Install(assets.FS, plan, opts)
 	if err != nil {
 		t.Fatalf("reinstalar idéntico: %v", err)
@@ -147,8 +145,6 @@ func TestInstallIntoTempHome(t *testing.T) {
 	settings := filepath.Join(home, ".claude", "settings.json")
 	os.WriteFile(settings, []byte(`{"mine":true}`), 0o644)
 	plan2, _ := catalog.Plan("v2")
-	planskip := 0 // ancla de reemplazo
-	_ = planskip
 	backups, _, err := installer.Install(assets.FS, plan2, opts)
 	if err != nil {
 		t.Fatal(err)
@@ -1148,6 +1144,40 @@ func TestEstadoRegistraLoInstalado(t *testing.T) {
 	// El lock quedó liberado.
 	if _, err := os.Lstat(rutaLock(home)); !os.IsNotExist(err) {
 		t.Fatal("el lock debió liberarse al terminar el install")
+	}
+}
+
+// TestEstadoHuellaCoincideConDisco (T10): la huella sha256 que el estado
+// registra para cada ruta instalada es la huella de lo que realmente quedó
+// en disco, no solo de lo que el instalador tenía en memoria: para CADA
+// entrada del estado, installer.PathHash(dest) debe devolver el mismo
+// valor que grabó la corrida. Plan acotado con los tres kinds (dir, file
+// y settings), que cubre la forma de todas las entradas posibles.
+func TestEstadoHuellaCoincideConDisco(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	opts := installer.Options{Home: home, OpenCodeDir: oc,
+		Now: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), PythonProbe: probeFija("python3")}
+	plan := planReducido("opencode-v1-agents", "codex-agents-md", "claude-settings")
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	st, ok, err := installer.LoadState(home)
+	if err != nil || !ok {
+		t.Fatalf("estado ausente o ilegible tras el install (ok=%v): %v", ok, err)
+	}
+	if len(st.Files) != len(plan) {
+		t.Fatalf("el estado registra %d rutas, se esperaban %d", len(st.Files), len(plan))
+	}
+	for dest, e := range st.Files {
+		h, err := installer.PathHash(dest)
+		if err != nil {
+			t.Fatalf("huella de %s en disco: %v", dest, err)
+		}
+		if h != e.Sha256 {
+			t.Errorf("%s: huella registrada %q, huella real en disco %q", dest, e.Sha256, h)
+		}
 	}
 }
 

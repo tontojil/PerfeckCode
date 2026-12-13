@@ -95,7 +95,7 @@ T39 — S1 — Aviso de archivos no propios: antes de reemplazar un directorio a
 T40 — S1 — Defecto de la corrida en máquina real: install reemplazó `~/.claude/hooks` y dejó caer nueve scripts del usuario que settings.json seguía referenciando; se reparó desde el respaldo `.backup-*` y la prevención quedó en T39.
 T41 — S10 — Defectos del smoke test en la misma máquina real: doctor exigía componentes fuera del alcance instalado (T36) y las rutas de hooks quedaban relativas en el settings (T37); corregidos juntos.
 
-L15. Evidencia de la instalación en máquina real: 11 respaldos creados, 108 skills, perfil v2 y 19 rutas registradas en `<home>/.perfeckcode/state.json`.
+L15. Evidencia de la instalación en máquina real: 11 respaldos creados, 107 skills base + 24 contrib = 131 en total (108 directorios bajo `skills/`, con contrib incluida como contenedor), perfil v2 y 19 rutas registradas en `<home>/.perfeckcode/state.json`.
 L16. Regresión encontrada al instalar en máquina real: install reemplazó `~/.claude/hooks` y dejó caer nueve scripts del usuario que settings.json seguía referenciando; doctor llegó a llamar "corrupción" a esos archivos restaurados. Se reparó desde el respaldo `.backup-*` y la prevención quedó en T39.
 L17. Defectos que encontró el smoke test en la misma máquina: doctor verificaba más de lo que el install había registrado (T36) y las rutas de hooks quedaban relativas en el settings (T37); ambos se corrigieron en la misma unidad.
 L18. Decisión: se integran Ponytail y EGM como assets estáticos con `NOTICE.md` y origen declarado; Caveman se documenta sin instalarlo; nunca se habilita por defecto un proxy de tráfico ni telemetría (ver `docs/evaluacion-herramientas.md`).

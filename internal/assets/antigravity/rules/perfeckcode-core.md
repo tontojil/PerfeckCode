@@ -59,3 +59,5 @@ Perezoso con la solución, nunca con la lectura. El minimalismo no autoriza a sa
 del código que toca, ni el test que el repo exige, ni la validación en fronteras de confianza, ni el manejo
 de pérdida de datos, ni la accesibilidad, ni las verificaciones que el pedido exige. Todo atajo deliberado
 se marca en un comentario `shortcut:` que anota cuándo revisarlo; nada de código para el caso hipotético.
+
+La escalera es una adaptación de DietrichGebert/ponytail (MIT); este repositorio adapta la idea.
