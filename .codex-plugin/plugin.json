@@ -1,0 +1,27 @@
+{
+  "name": "perfeckcode",
+  "version": "1.0.0",
+  "description": "Equipo de agentes especialistas y skills por tarea para Codex: 34 agentes TOML, 127 skills validadas y disciplina de verificacion con evidencia.",
+  "author": {
+    "name": "tontojil",
+    "url": "https://github.com/tontojil"
+  },
+  "homepage": "https://github.com/tontojil/PerfeckCode",
+  "repository": "https://github.com/tontojil/PerfeckCode",
+  "license": "MIT",
+  "keywords": ["agents", "skills", "verification", "workflows", "code-review"],
+  "skills": "./internal/assets/skills/",
+  "interface": {
+    "displayName": "PerfeckCode",
+    "shortDescription": "34 agentes especialistas y 127 skills con verificacion por evidencia",
+    "longDescription": "PerfeckCode convierte Codex en un equipo definido: agentes especialistas por nombre (depurador, revisor-codigo, auditor-seguridad, tutor-inacap y 30 mas), skills por tarea con validacion de frontmatter, y reglas que exigen evidencia fresca antes de declarar listo. El mismo roster se instala en opencode, Claude Code y Antigravity con un solo comando (perfeckcode install).",
+    "developerName": "tontojil",
+    "category": "Developer Tools",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "defaultPrompt": [
+      "Revisa esta PR con el agente revisor-codigo",
+      "Depura este error con el agente depurador"
+    ],
+    "websiteURL": "https://github.com/tontojil/PerfeckCode"
+  }
+}

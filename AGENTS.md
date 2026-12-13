@@ -1,6 +1,6 @@
 # PerfeckCode - Agent Skills Index
 
-Índice de skills del repositorio (patrón gentle-ai). Al trabajar en este repo, cargue la skill (`internal/assets/skills/<nombre>/SKILL.md`) antes de escribir código sobre ese tema. La fuente instalable de cada skill es `internal/assets/skills/`; `internal/assets/skill-registry.md` es el índice completo (102 base + 24 contrib).
+Índice de skills del repositorio (patrón gentle-ai). Al trabajar en este repo, cargue la skill (`internal/assets/skills/<nombre>/SKILL.md`) antes de escribir código sobre ese tema. La fuente instalable de cada skill es `internal/assets/skills/`; `internal/assets/skill-registry.md` es el índice completo (103 base + 24 contrib).
 
 ## Ramas
 

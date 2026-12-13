@@ -237,6 +237,16 @@ Reglas de salida:
 - Antes de integrar (merge): nivel HIGH, pasada completa de las 5 dimensiones.
 - Cada push nuevo se revisa de nuevo: solo el diff nuevo, no todo el historial.
 
+## Lente de PR (delta, blast radius y riesgo en una línea)
+
+Inspirado en herramientas de revisión centradas en el diff (pr-lens, PR-AF): antes de las dimensiones, mida el cambio.
+
+- **Superficie del delta:** archivos tocados, líneas +/- y si supera ~400 líneas sin partir en PRs encadenadas, repórtelo como hallazgo MEDIUM de mantenibilidad.
+- **Blast radius:** qué contratos toca (API pública, DB, permisos, CI, config de agentes). Cada contrato tocado exige su dimensión 2 (seguridad) o 5 (pruebas) reforzada; un cambio de config de agente toca a todos los clientes (opencode/Claude/Codex/Antigravity) y debe revisarse en los cuatro.
+- **Cobertura del delta:** los tests nuevos/actualizados deben cubrir las líneas nuevas, no solo el comportamiento total. Líneas nuevas sin test = hallazgo MEDIUM mínimo.
+- **Resumen de riesgo en una línea** (primera línea del informe, antes de los hallazgos): qué podría romperse si esto.mergea mal y para quién. Ejemplo: `Riesgo: rompe login si la migración deja email NULL en filas viejas (afecta a usuarios existentes).`
+- **No te enamores del diff:** si el PR mezcla refactor con cambio de comportamiento, pide separarlos o revisa el refactor como si fuera comportamiento nuevo.
+
 ## Reglas estrictas
 
 - Sin datos personales ni secretos en registros o respuestas; si existen, propone identificadores redactados.

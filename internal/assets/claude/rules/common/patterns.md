@@ -27,6 +27,12 @@ Controller → Service → Repository → Data Source
 - **Services**: pure business logic. No knowledge of HTTP or DB.
 - **Repositories**: data access. No business logic.
 
+## Searching large codebases
+
+- Start narrow: `rg -l "pattern"` (files only) before `rg -n` with full lines; refine by path/glob instead of dumping matches.
+- In monorepos or trees with vendored/generated code, prefer a trigram-indexed search (`tgrep` where available) over recursive grep; exclude generated/vendor via `.gitignore`-aware tools (rg already does this by default).
+- Never `cat` whole trees to "understand" a repo: `fd`/`rg --files` the layout first, then read the 2-5 files that matter.
+
 ## Design principles
 
 - **YAGNI**: don't build for "just in case". Only what's needed now.

@@ -6,7 +6,7 @@ PerfeckCode adopta la organización de gentle-ai (binario Go, assets embebidos, 
 |---|---|---|
 | Clientes soportados | 19 adapters (Codex, Antigravity, Claude, Copilot, Cursor, Gemini, kimi, kiro, opencode, pi, qwen, trae, vscode, windsurf…) | 4 clientes con roster completo: opencode V1, opencode V2, Claude Code, Codex, Antigravity |
 | Agentes instalables | 18 en su README (orquestador + especialistas de review/judgment) | **34 especialistas por cliente** (170 archivos generados/instalados, mismos nombres en los 4) |
-| Skills | 16 en `internal/assets/skills` | **126** (102 base + 24 contrib), con validación de frontmatter y registro en `doctor` |
+| Skills | 16 en `internal/assets/skills` | **127** (103 base + 24 contrib), con validación de frontmatter y registro en `doctor` |
 | Instalador | 2.078 archivos Go, TUI, journal de mutaciones, firma de releases | Binario stdlib-only (10 archivos Go), escritura atómica, **skip-idéntico por sha256**, respaldo `.backup-*`, `settings.json` inmutable |
 | Integridad post-install | `verify` interno amplio | `doctor --installed` compara **por hash de contenido** los 4 clientes (detecta alterados y extras) |
 | Contrato | `contracts/` extenso + schemas | `manifest.json` + JSON Schema, triple chequeo código/manifiesto/embed en tests |

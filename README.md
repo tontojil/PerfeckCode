@@ -33,7 +33,7 @@ PerfeckCode se distribuye como un binario Go (`perfeckcode`), organizado como ge
 
 Los asistentes de IA olvidan decisiones entre sesiones, no siguen las convenciones del proyecto y obligan a repetir contexto. PerfeckCode aporta tres elementos:
 
-- Memoria de trabajo: 102 skills base con criterios por area (backend, frontend, movil, documentos, datos, marco legal/tributario Chile, DevOps, testing, seguridad, anti-IA, delegación Gemini).
+- Memoria de trabajo: 103 skills base con criterios por area (backend, frontend, movil, documentos, datos, marco legal/tributario Chile, DevOps, testing, seguridad, anti-IA, delegación Gemini).
 - Oficios definidos: 34 agentes por perfil de opencode en `internal/assets/opencode/v1/agents` y `internal/assets/opencode/v2/agents` (33 especialistas con @ mas el primario), y 34 agentes en Claude Code (`internal/assets/claude/agents`), cada uno con ambito y formato de salida propios.
 - Disciplina: verificar con comandos recien ejecutados antes de decir "listo", commits atómicos con Conventional Commits y prohibicion de secretos en el codigo.
 
@@ -85,7 +85,7 @@ El detalle del flujo (capturar, reproducir, aislar, probar, corregir) esta defin
 | 34 agentes en Claude Code | Mismos 34 especialistas en `internal/assets/claude/agents/` |
 | Codex | `~/.codex/AGENTS.md` global + 34 agentes custom TOML en `~/.codex/agents/` (generados desde los agentes fuente por `codex/tools/gen-agents.mjs`) + skills en `~/.codex/skills/` + `config.toml` MCP solo si no existe |
 | Antigravity (agy) | Root compartido `~/.gemini/config/`: 2 rules always-on (`perfeckcode-core`, `perfeckcode-delegacion`), 34 agentes MD en `agents/`, skills en `skills/` y `mcp_config.json` solo si no existe |
-| 102 skills base (+ 24 contrib) | Backend, frontend, React/Next.js, Postgres, Zod, movil, documentos universitarios/DOCX, dataviz, normativa Chile, DevOps, testing, seguridad, anti-IA, delegación Gemini (`delega-gemini`) |
+| 103 skills base (+ 24 contrib) | Backend, frontend, React/Next.js, Postgres, Zod, movil, documentos universitarios/DOCX, dataviz, normativa Chile, DevOps, testing, seguridad, anti-IA, delegación Gemini (`delega-gemini`) |
 | Comandos en opencode | 6 comandos por perfil (`internal/assets/opencode/v1/commands`, `internal/assets/opencode/v2/commands`): `/verify`, `/ralph` y los 4 de equipo (`/equipo-programacion`, `/equipo-informes`, `/equipo-negocios`, `/equipo-sistemas`) |
 | Servidores MCP | 5 definidos en `opencode.jsonc` con encendido bajo demanda: `context7` siempre activo; `fetch`, `playwright` y `go-docs` apagados; `packet-tracer` solo para agentes de infraestructura. Ver [Servidores MCP](#servidores-mcp-encendido-bajo-demanda) |
 | Revisión de código (OCR) | Open Code Review (`ocr`) como primera pasada rápida sobre diffs; complementa a `@revisor-codigo` en V1 (opencode actual) y al `subagent revisor-codigo` en V2 (OpenCode 2.0). Reglas del proyecto en `.opencodereview/rule.json` |
@@ -199,7 +199,7 @@ PerfeckCode/
 │   │   ├── antigravity/    # rules/ always-on (2), agents/*.md (34, generados), mcp_config.json
 │   │   ├── opencode/v1/    # V1 = opencode actual (primario tonto-jil): 34 agentes, 6 comandos, AGENTS.md, opencode.jsonc
 │   │   ├── opencode/v2/    # V2 = OpenCode 2.0 (primario perfeck): cli.json, temas, plugins; tests/ de bun NO embebidos
-│   │   ├── skills/         # 102 skills base con SKILL.md (+ 24 en contrib/)
+│   │   ├── skills/         # 103 skills base con SKILL.md (+ 24 en contrib/)
 │   │   ├── skill-registry.md
 │   │   └── settings.template.json
 │   ├── catalog/            # mapeo declarativo fuente -> destino + ExpectedCounts
@@ -221,7 +221,7 @@ PerfeckCode/
 
 Ramas: `main` es producción final y punto de restauración; `develop` es desarrollo. Toda PR de feature va a `develop`; a `main` solo llega el merge de release `develop` -> `main` (ver `docs/FLUJO-TRABAJO.md` y `CONTRIBUTING.md`).
 
-Conteos verificados contra `contracts/manifest.json`: 34 agentes por perfil (V1, V2, Claude, Codex, Antigravity); 102 skills base (+ 24 contrib); 6 comandos opencode por perfil, 4 en Claude; 5 reglas en `claude/rules/common`; 2 rules de Antigravity; 6 hooks; 7 plantillas. Agentes Codex/Antigravity se regeneran con `node internal/assets/codex/tools/gen-agents.mjs` tras editar un agente fuente (doctor valida formato TOML y frontmatter en CI).
+Conteos verificados contra `contracts/manifest.json`: 34 agentes por perfil (V1, V2, Claude, Codex, Antigravity); 103 skills base (+ 24 contrib); 6 comandos opencode por perfil, 4 en Claude; 5 reglas en `claude/rules/common`; 2 rules de Antigravity; 6 hooks; 7 plantillas. Agentes Codex/Antigravity se regeneran con `node internal/assets/codex/tools/gen-agents.mjs` tras editar un agente fuente (doctor valida formato TOML y frontmatter en CI).
 
 ## Seguridad
 
@@ -243,7 +243,7 @@ No. Ambos instaladores respaldan cada carpeta existente como `.backup-<fecha>` y
 
 **2. ¿Funciona igual en opencode y en Claude Code?**
 
-Si, con la misma base. opencode usa 34 archivos (33 especialistas + primario `tonto jil`, identico a build) y 6 comandos; Claude Code usa 34 agentes y 4 comandos. Las 102 skills base (mas 24 contrib) y las reglas son compartidas.
+Si, con la misma base. opencode usa 34 archivos (33 especialistas + primario `tonto jil`, identico a build) y 6 comandos; Claude Code usa 34 agentes y 4 comandos. Las 103 skills base (mas 24 contrib) y las reglas son compartidas.
 
 **3. ¿Por que `@depurador` no responde despues de instalar?**
 

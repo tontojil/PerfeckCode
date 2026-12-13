@@ -1,6 +1,6 @@
 # Contributing to PerfeckCode
 
-PerfeckCode es un binario Go (`perfeckcode`) que instala agentes, skills y reglas para opencode y Claude Code desde assets embebidos (`internal/assets/`), organizado como gentle-ai pero con el contenido propio de PerfeckCode (34 agentes por perfil, 102+24 skills, perfiles V1/V2, OCR).
+PerfeckCode es un binario Go (`perfeckcode`) que instala agentes, skills y reglas para opencode y Claude Code desde assets embebidos (`internal/assets/`), organizado como gentle-ai pero con el contenido propio de PerfeckCode (34 agentes por perfil, 103+24 skills, perfiles V1/V2, OCR).
 
 ## Ramas: main es producción, develop es desarrollo
 

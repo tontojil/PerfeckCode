@@ -1,0 +1,61 @@
+{
+  "name": "perfeckcode",
+  "description": "Equipo de agentes especialistas, skills por tarea y reglas de verificacion para Claude Code (mismo contenido que instala el binario perfeckcode).",
+  "version": "1.0.0",
+  "author": {
+    "name": "tontojil",
+    "url": "https://github.com/tontojil"
+  },
+  "homepage": "https://github.com/tontojil/PerfeckCode",
+  "repository": "https://github.com/tontojil/PerfeckCode",
+  "license": "MIT",
+  "keywords": [
+    "agents",
+    "skills",
+    "workflows",
+    "verification",
+    "spanish"
+  ],
+  "skills": [
+    "./internal/assets/skills"
+  ],
+  "commands": [
+    "./internal/assets/claude/commands"
+  ],
+  "agents": [
+    "./internal/assets/claude/agents/analista-datos.md",
+    "./internal/assets/claude/agents/arquitecto-backend.md",
+    "./internal/assets/claude/agents/auditor-anuncios.md",
+    "./internal/assets/claude/agents/auditor-seguridad.md",
+    "./internal/assets/claude/agents/cazador-vulnerabilidades.md",
+    "./internal/assets/claude/agents/depurador.md",
+    "./internal/assets/claude/agents/desarrollador-frontend.md",
+    "./internal/assets/claude/agents/disenador-ui-ux.md",
+    "./internal/assets/claude/agents/estratega-ceo.md",
+    "./internal/assets/claude/agents/estratega-marketing.md",
+    "./internal/assets/claude/agents/exito-cliente.md",
+    "./internal/assets/claude/agents/finanzas-cfo.md",
+    "./internal/assets/claude/agents/humanizador-informes.md",
+    "./internal/assets/claude/agents/ingeniero-calidad-qa.md",
+    "./internal/assets/claude/agents/ingeniero-despliegue.md",
+    "./internal/assets/claude/agents/ingeniero-linux.md",
+    "./internal/assets/claude/agents/ingeniero-observabilidad.md",
+    "./internal/assets/claude/agents/ingeniero-rendimiento.md",
+    "./internal/assets/claude/agents/ingeniero-windows.md",
+    "./internal/assets/claude/agents/jefe-nube-propia.md",
+    "./internal/assets/claude/agents/jefe-operaciones.md",
+    "./internal/assets/claude/agents/jefe-producto.md",
+    "./internal/assets/claude/agents/legal-cumplimiento.md",
+    "./internal/assets/claude/agents/mentor-programacion.md",
+    "./internal/assets/claude/agents/orquestador-gemini.md",
+    "./internal/assets/claude/agents/recursos-humanos.md",
+    "./internal/assets/claude/agents/redactor-tecnico.md",
+    "./internal/assets/claude/agents/representante-ventas.md",
+    "./internal/assets/claude/agents/revisor-codigo.md",
+    "./internal/assets/claude/agents/super-agente-sii.md",
+    "./internal/assets/claude/agents/tonto-jil.md",
+    "./internal/assets/claude/agents/trabajo-social.md",
+    "./internal/assets/claude/agents/tutor-inacap.md",
+    "./internal/assets/claude/agents/vendedor-redes.md"
+  ]
+}
