@@ -1,14 +1,24 @@
 package app
 
 import (
+	"archive/tar"
+	"archive/zip"
 	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/tontojil/perfeckcode/internal/installer"
+	"github.com/tontojil/perfeckcode/internal/upgrade"
 )
 
 // TestExitCodes fija el contrato de códigos: uso incorrecto (sin
@@ -31,6 +41,7 @@ func TestExitCodes(t *testing.T) {
 		{"help posicional", []string{"help", "xyz"}, 1},
 		{"version posicional", []string{"-v", "install"}, 1},
 		{"doctor posicional", []string{"doctor", "x"}, 1},
+		{"upgrade posicional", []string{"upgrade", "x"}, 1},
 	}
 	for _, tc := range cases {
 		var out, errb bytes.Buffer
@@ -569,5 +580,164 @@ func TestUsageDocumentsBackups(t *testing.T) {
 	}
 	if !strings.Contains(usage, "--prune") {
 		t.Fatal("la ayuda debe documentar la poda de backups")
+	}
+}
+
+// servidorUpgrade es una release fake estilo GitHub API (solo lo que
+// upgrade consulta) para los tests herméticos del comando upgrade.
+type servidorUpgrade struct {
+	srv *httptest.Server
+	URL string
+}
+
+func nuevaServidorUpgrade(t *testing.T, tag, nombreArtefacto string, cuerpo, suma []byte) *servidorUpgrade {
+	t.Helper()
+	descargas := map[string][]byte{nombreArtefacto: cuerpo, "checksums.txt": suma}
+	s := &servidorUpgrade{}
+	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/releases/latest"), strings.Contains(r.URL.Path, "/releases/tags/"):
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprintf(w, `{"tag_name":%q,"assets":[{"name":%q,"browser_download_url":"http://%s/download/%s"},{"name":"checksums.txt","browser_download_url":"http://%s/download/checksums.txt"}]}`,
+				tag, nombreArtefacto, r.Host, nombreArtefacto, r.Host)
+		case strings.HasPrefix(r.URL.Path, "/download/"):
+			nombre := strings.TrimPrefix(r.URL.Path, "/download/")
+			if cuerpo, ok := descargas[nombre]; ok {
+				w.Write(cuerpo)
+				return
+			}
+			http.NotFound(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	s.URL = s.srv.URL
+	t.Cleanup(s.srv.Close)
+	return s
+}
+
+// artefactoValido arma un artefacto real (zip en Windows, tar.gz en el
+// resto) con el binario dentro, para que la verificación y la extracción
+// lleguen hasta el reemplazo.
+func artefactoValido(t *testing.T, goos string) []byte {
+	t.Helper()
+	miembro := "perfeckcode"
+	if goos == "windows" {
+		miembro = "perfeckcode.exe"
+	}
+	var buf bytes.Buffer
+	if goos == "windows" {
+		zw := zip.NewWriter(&buf)
+		f, err := zw.Create(miembro)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Write([]byte("BINARIO-NUEVO")); err != nil {
+			t.Fatal(err)
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		gz := gzip.NewWriter(&buf)
+		tw := tar.NewWriter(gz)
+		if err := tw.WriteHeader(&tar.Header{Name: miembro, Mode: 0o755, Size: int64(len("BINARIO-NUEVO"))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte("BINARIO-NUEVO")); err != nil {
+			t.Fatal(err)
+		}
+		if err := tw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := gz.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return buf.Bytes()
+}
+
+// TestUpgradeCheckInformaSinEscribir: `upgrade --check` contra una release
+// fake termina 0, informa ambas versiones y no escribe NADA junto al
+// ejecutable inyectado.
+func TestUpgradeCheckInformaSinEscribir(t *testing.T) {
+	nombre := upgrade.AssetName(runtime.GOOS, runtime.GOARCH)
+	cuerpo := artefactoValido(t, runtime.GOOS)
+	hash := sha256.Sum256(cuerpo)
+	suma := []byte(hex.EncodeToString(hash[:]) + "  " + nombre + "\n")
+	srv := nuevaServidorUpgrade(t, "v1.0.0", nombre, cuerpo, suma)
+	dir := t.TempDir()
+	restore := upgradeOpts
+	upgradeOpts = func() upgrade.Options {
+		return upgrade.Options{BaseURL: srv.URL, ExePath: filepath.Join(dir, "perfeckcode")}
+	}
+	t.Cleanup(func() { upgradeOpts = restore })
+	var out, errb bytes.Buffer
+	if code := Run([]string{"upgrade", "--check"}, &out, &errb); code != 0 {
+		t.Fatalf("upgrade --check: exit %d\nstdout=%s\nstderr=%s", code, out.String(), errb.String())
+	}
+	for _, fragmento := range []string{"Versión actual:", "Última publicación: v1.0.0"} {
+		if !strings.Contains(out.String(), fragmento) {
+			t.Errorf("stdout sin %q:\n%s", fragmento, out.String())
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("--check escribió junto al ejecutable: %v", entries)
+	}
+}
+
+// TestUpgradeNoModificableReportaGestor: un destino no modificable da
+// exit 1 con la remediation del gestor de paquetes y ninguna mutación.
+func TestUpgradeNoModificableReportaGestor(t *testing.T) {
+	nombre := upgrade.AssetName(runtime.GOOS, runtime.GOARCH)
+	cuerpo := artefactoValido(t, runtime.GOOS)
+	hash := sha256.Sum256(cuerpo)
+	suma := []byte(hex.EncodeToString(hash[:]) + "  " + nombre + "\n")
+	srv := nuevaServidorUpgrade(t, "v1.0.0", nombre, cuerpo, suma)
+	dir := t.TempDir()
+	archivo := filepath.Join(dir, "archivo")
+	if err := os.WriteFile(archivo, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	restore := upgradeOpts
+	upgradeOpts = func() upgrade.Options {
+		return upgrade.Options{BaseURL: srv.URL, ExePath: filepath.Join(archivo, "perfeckcode"), Current: "v0.1.0"}
+	}
+	t.Cleanup(func() { upgradeOpts = restore })
+	var out, errb bytes.Buffer
+	code := Run([]string{"upgrade"}, &out, &errb)
+	if code != 1 {
+		t.Fatalf("upgrade a destino no modificable: exit %d, se esperaba 1\nstdout=%s\nstderr=%s", code, out.String(), errb.String())
+	}
+	for _, fragmento := range []string{"brew upgrade perfeckcode", "install.sh", "No se escribió nada"} {
+		if !strings.Contains(errb.String(), fragmento) {
+			t.Errorf("stderr sin la remediation %q:\n%s", fragmento, errb.String())
+		}
+	}
+	if strings.Contains(out.String(), "Actualizado") {
+		t.Errorf("falso éxito en stdout:\n%s", out.String())
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 || entries[0].Name() != "archivo" {
+		t.Fatalf("el destino no modificable mutó archivos: %v", entries)
+	}
+}
+
+// TestUsageDocumentsUpgrade: la ayuda documenta upgrade y la advertencia
+// de que los artefactos no están firmados criptográficamente.
+func TestUsageDocumentsUpgrade(t *testing.T) {
+	for _, fragmento := range []string{
+		"perfeckcode upgrade [--check] [--version vX.Y.Z] [--force]",
+		"checksums.txt",
+		"NO están firmados criptográficamente",
+		".previous-<versión>",
+	} {
+		if !strings.Contains(usage, fragmento) {
+			t.Errorf("la ayuda no menciona %q", fragmento)
+		}
 	}
 }

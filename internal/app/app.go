@@ -18,6 +18,7 @@ import (
 	"github.com/tontojil/perfeckcode/internal/doctor"
 	"github.com/tontojil/perfeckcode/internal/installer"
 	"github.com/tontojil/perfeckcode/internal/uninstall"
+	"github.com/tontojil/perfeckcode/internal/upgrade"
 )
 
 // Version la fija main vía -ldflags -X (mismo patrón que gentle-ai).
@@ -27,6 +28,11 @@ var Version = "dev"
 // de hooks Python (T28, hermético); nil usa DefaultPythonProbe.
 var pythonProbe func() (string, error)
 
+// upgradeOpts permite a los tests herméticos apuntar el comando upgrade a
+// un servidor fake (BaseURL) y fijar la ruta del ejecutable (ExePath;
+// vacía: os.Executable). Los demás campos los completa runUpgrade.
+var upgradeOpts = func() upgrade.Options { return upgrade.Options{} }
+
 const usage = `perfeckcode - instalador de PerfeckCode (agentes, skills y reglas)
 
 Uso:
@@ -35,6 +41,7 @@ Uso:
   perfeckcode verify
   perfeckcode uninstall [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--antigravity-dir DIR] [--delete]
   perfeckcode backups [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--antigravity-dir DIR] [--prune[=N]]
+  perfeckcode upgrade [--check] [--version vX.Y.Z] [--force]
   perfeckcode version
   perfeckcode help
 
@@ -98,6 +105,26 @@ backups     Lista los respaldos .backup-<fecha> y los árboles reversibles
             viejos y jamás un respaldo fijado con "pinned": true en su
             manifest.json); --prune=N deja N por familia y --prune=0
             elimina todos los no fijados.
+upgrade     Busca la última release en GitHub (tontojil/PerfeckCode) y
+            reemplaza el binario en ejecución. Descarga el artefacto
+            perfeckcode_<os>_<arch> (.tar.gz; .zip en Windows, el naming
+            de .goreleaser.yaml) junto a checksums.txt y verifica el
+            sha256 ANTES de extraer: si no coincide, aborta nombrando
+            ambas sumas; extrae únicamente el binario (rechaza rutas
+            absolutas, ".." y cualquier miembro ajeno; README.md y
+            LICENSE son los únicos extras tolerados y no se extraen).
+            Reemplazo atómico: escritura temporal + fsync + rename; en
+            Windows mueve el binario en ejecución a <exe>.old, entra el
+            nuevo y limpia el .old en la siguiente ejecución. Conserva
+            una copia del binario anterior en <exe>.previous-<versión>
+            (retención: 5, se eliminan siempre las más viejas). --check
+            informa la versión actual y la última sin escribir nada;
+            --version vX.Y.Z fija el destino; --force permite reinstalar
+            o degradar; con versión "dev" exige --force. Si el ejecutable
+            no es modificable (gestor de paquetes) imprime el comando
+            exacto a usar en su lugar y no intenta nada. Los artefactos
+            se verifican por sha256 de checksums.txt, pero
+            NO están firmados criptográficamente.
 `
 
 // Run ejecuta el CLI y devuelve el código de salida.
@@ -116,6 +143,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runUninstall(rest, stdout, stderr)
 	case "backups":
 		return runBackups(rest, stdout, stderr)
+	case "upgrade":
+		return runUpgrade(rest, stdout, stderr)
 	case "version", "--version", "-v":
 		if len(rest) > 0 {
 			fmt.Fprintf(stderr, "argumento no reconocido: %s\n\n%s", rest[0], usage)
@@ -287,6 +316,36 @@ func podarBackups(dests []string, keep int, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stdout, "Podado: %s\n", r)
 			}
 		}
+	}
+	return 0
+}
+
+// runUpgrade resuelve la última release y reemplaza el binario (o solo
+// informa con --check). Los flags van sobre las opciones inyectadas de
+// los tests; el resto es todo del paquete upgrade.
+func runUpgrade(args []string, stdout, stderr io.Writer) int {
+	fs := newFlagSet("upgrade", stdout, stderr)
+	check := fs.Bool("check", false, "informar versión actual y última sin cambiar nada")
+	target := fs.String("version", "", "fijar la versión destino (p. ej. v1.2.3)")
+	force := fs.Bool("force", false, "permitir reinstalar o degradar")
+	if ok, code := parseOrHelp(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	if rejectPositional(fs, stderr) {
+		return 1
+	}
+	opts := upgradeOpts()
+	// Current: lo fija main vía -ldflags; los tests lo pueden inyectar.
+	if opts.Current == "" {
+		opts.Current = Version
+	}
+	opts.Check = *check
+	opts.Target = *target
+	opts.Force = *force
+	opts.Stdout, opts.Stderr = stdout, stderr
+	if err := upgrade.Run(opts); err != nil {
+		fmt.Fprintf(stderr, "ERROR: %v\n", err)
+		return 1
 	}
 	return 0
 }
