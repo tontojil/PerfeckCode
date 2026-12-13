@@ -1,0 +1,19 @@
+{
+  "name": "perfeckcode",
+  "displayName": "PerfeckCode",
+  "version": "1.0.0",
+  "description": "Equipo de agentes especialistas, skills por tarea y reglas always-on para Antigravity (agy): mismo roster de 34 agentes que en opencode, Claude Code y Codex.",
+  "suggestedPrompts": [
+    "Activa el agente depurador para este error",
+    "Revisa este diff con revisor-codigo y auditor-seguridad"
+  ],
+  "category": "Developer Tools",
+  "keywords": ["agents", "skills", "rules", "verification", "workflows"],
+  "author": {
+    "name": "tontojil",
+    "url": "https://github.com/tontojil"
+  },
+  "homepage": "https://github.com/tontojil/PerfeckCode",
+  "repository": "https://github.com/tontojil/PerfeckCode",
+  "license": "MIT"
+}

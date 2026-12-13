@@ -1,7 +1,7 @@
 # OpenCode V2 agent orchestration
 
 This document describes the PerfeckCode agent catalog shipped in
-`opencode-v2/agents`, the native V2 delegation contract used by `opencode-v2/commands`,
+`internal/assets/opencode/v2/agents`, the native V2 delegation contract used by `internal/assets/opencode/v2/commands`,
 and the source/installer split for permissions. It covers OpenCode 2.1.2 only.
 
 Sources:
@@ -46,7 +46,7 @@ use `subagent` con `<agent-id>` ...
 
 Stable agent IDs are the interface. Team commands must not:
 
-- reference an agent that is absent from `opencode-v2/agents`;
+- reference an agent that is absent from `internal/assets/opencode/v2/agents`;
 - delegate to a `primary`-only agent;
 - delegate to Perfeck itself;
 - use `Task`, `Task a` or `Task con skill ...` as a delegation target.
@@ -123,7 +123,7 @@ model. A subagent inherits the parent model unless the user configures one.
 
 ## Permissions and installation
 
-`opencode-v2/opencode.jsonc` is the source permission template:
+`internal/assets/opencode/v2/opencode.jsonc` is the source permission template:
 
 - The `task` map starts with `"*": "deny"` and allows exactly the 33
   subagent-mode IDs. Last matching rule wins.
@@ -132,7 +132,7 @@ model. A subagent inherits the parent model unless the user configures one.
   files.
 - Shell rules keep destructive commands denied.
 
-`scripts/install-opencode.mjs` translates the source into native V2:
+`internal/assets/claude/scripts/install-opencode.mjs` translates the source into native V2:
 
 | Source (V1 template) | Installed V2 |
 |---|---|
@@ -150,11 +150,11 @@ The installed config is what OpenCode loads. Do not load the repository
 Static contracts, no model calls and no network:
 
 ```sh
-bun test opencode-v2/tests/agents.test.ts
-bun test opencode-v2/tests
+bun test internal/assets/opencode/v2/tests/agents.test.ts
+bun test internal/assets/opencode/v2/tests
 ```
 
-`opencode-v2/tests/agents.test.ts` verifies:
+`internal/assets/opencode/v2/tests/agents.test.ts` verifies:
 
 - the exact 34-agent catalog and one-primary/33-subagent mode split;
 - every command `agent` field and every `subagent` target resolves;
@@ -181,12 +181,12 @@ bun test opencode-v2/tests
 
 When adding a specialist:
 
-1. Add `opencode-v2/agents/<id>.md` with `mode: subagent`, a description and a
+1. Add `internal/assets/opencode/v2/agents/<id>.md` with `mode: subagent`, a description and a
    prompt.
-2. Add `<id>: "allow"` to the `task` allowlist in `opencode-v2/opencode.jsonc`.
+2. Add `<id>: "allow"` to the `task` allowlist in `internal/assets/opencode/v2/opencode.jsonc`.
 3. Reference it from a command as `` `subagent` con `<id>` ``.
-4. Add the ID to `expectedAgents` in `opencode-v2/tests/agents.test.ts`.
-5. Run `bun test opencode-v2/tests/agents.test.ts`.
+4. Add the ID to `expectedAgents` in `internal/assets/opencode/v2/tests/agents.test.ts`.
+5. Run `bun test internal/assets/opencode/v2/tests/agents.test.ts`.
 
 When adding a team command, set `agent: perfeck` in frontmatter and use the
 same `subagent` invocation shape. Do not add a second primary without an

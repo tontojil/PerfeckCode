@@ -1,0 +1,11 @@
+# PerfeckCode para Codex — plantilla de config.
+# El instalador solo crea ~/.codex/config.toml si aún no existe (nunca
+# sobrescribe tu configuración). Agentes en ~/.codex/agents/*.toml y
+# skills en ~/.codex/skills/ los instala el mismo comando.
+#
+# MCP encendido bajo demanda (misma política que en opencode): solo
+# context7 viene activo por defecto. Para sumar otro servidor, agregue
+# su bloque [mcp_servers.<nombre>] aquí y reinicie Codex.
+
+[mcp_servers.context7]
+url = "https://mcp.context7.com/mcp"

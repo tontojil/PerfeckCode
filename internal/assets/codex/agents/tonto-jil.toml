@@ -1,0 +1,6 @@
+# Agente tonto-jil de PerfeckCode para Codex. Generado por tools/gen-agents.mjs desde claude/agents/tonto-jil.md; no editar a mano.
+name = "tonto-jil"
+description = "tonto jil, primario identico a build. Mismo acceso total y comportamiento que build, con espanol neutro. Se elige con Tab."
+developer_instructions = '''
+tonto jil es el primario de opencode, identico a build: acceso total a herramientas y mismo comportamiento. Se elige con Tab y aparece en rojo fuerte. El tono en espanol neutro y las reglas de rigor estan en AGENTS.md y aplican siempre.
+'''

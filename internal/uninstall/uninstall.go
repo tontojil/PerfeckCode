@@ -1,0 +1,66 @@
+// Paquete uninstall: retira lo instalado sin borrar settings.json.
+//
+// Por defecto mueve cada destino a <destino>.uninstall-<marca> (reversible);
+// con Delete=true lo elimina. Los respaldos .backup-* previos no se tocan.
+package uninstall
+
+import (
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/tontojil/perfeckcode/internal/catalog"
+	"github.com/tontojil/perfeckcode/internal/installer"
+)
+
+// Options: Delete elimina en vez de mover a respaldo reversible.
+// Now vive solo en installer.Options (embebido): declararlo aquí lo
+// sombrearía y los valores inyectados vía installer.Options se ignorarían.
+type Options struct {
+	installer.Options
+	Delete bool
+}
+
+// Run desinstala el plan completo (V1+V2 deduplicado). Devuelve las rutas retiradas.
+func Run(opts Options) ([]string, error) {
+	home, ocDir, codexDir, err := opts.Resolve()
+	if err != nil {
+		return nil, err
+	}
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	var removed []string
+	for _, c := range catalog.UninstallPlan() {
+		dest := installer.TargetAbs(c, home, ocDir, codexDir)
+		if _, err := os.Lstat(dest); os.IsNotExist(err) {
+			continue
+		}
+		if opts.Delete {
+			if err := os.RemoveAll(dest); err != nil {
+				return removed, fmt.Errorf("%s: %w", c.Name, err)
+			}
+		} else {
+			// Mismo criterio que installer.uniqueBackup: ante un error que
+			// no sea ENOENT, abortar en vez de iterar nombres sin fin.
+			bk := fmt.Sprintf("%s.uninstall-%s", dest, now.Format("20060102-150405"))
+		loop:
+			for i := 1; ; i++ {
+				switch _, err := os.Lstat(bk); {
+				case err == nil:
+					bk = fmt.Sprintf("%s.uninstall-%s-%d", dest, now.Format("20060102-150405"), i)
+				case os.IsNotExist(err):
+					if err := os.Rename(dest, bk); err != nil {
+						return removed, fmt.Errorf("%s: %w", c.Name, err)
+					}
+					break loop
+				default:
+					return removed, fmt.Errorf("%s: comprobar respaldo %s: %w", c.Name, bk, err)
+				}
+			}
+		}
+		removed = append(removed, dest)
+	}
+	return removed, nil
+}

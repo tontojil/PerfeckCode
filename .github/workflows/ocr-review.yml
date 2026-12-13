@@ -135,6 +135,12 @@ jobs:
 
       - name: Run OpenCodeReview
         if: steps.config.outputs.ready == 'true'
+        # Informativa por diseño (ver ci-verify.yml): si el proveedor LLM
+        # falla (auth 403, cuota, caída), la revisión se omite sin poner
+        # el job en rojo; los gates deterministas de ci-verify.yml sí
+        # bloquean. Cuando la credencial se repare, las revisiones vuelven
+        # solas en el siguiente push.
+        continue-on-error: true
         uses: alibaba/open-code-review@d924178d2637413fbf924d138922a59a778c2c5a # v1.14.12
         with:
           # OpenRouter habla el protocolo OpenAI-compatible. Este input es
@@ -152,7 +158,10 @@ jobs:
           # Esfuerzo bajo: menos rondas por revisión, menos tokens y menos tiempo.
           # Requiere OCR v1.10.0 o superior (aquí queda fijado en v1.14.12).
           effort: 'low'
-          max_tokens_budget: '500000'
+          # Presupuesto acotado: la clave LLM es del dueño del repo; cada
+          # revisión debe ser barata. Si el proveedor falla (403/cuota),
+          # el job no bloquea (continue-on-error en este step).
+          max_tokens_budget: '250000'
           language: 'Spanish'
           # Un único comentario resumen que se actualiza en su lugar, en vez de
           # uno nuevo en cada push.

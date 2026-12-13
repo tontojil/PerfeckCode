@@ -1,0 +1,37 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git branch:*)",
+      "Bash(go test:*)",
+      "Bash(go vet:*)",
+      "Bash(go build:*)",
+      "Bash(go fmt:*)",
+      "Bash(go run:*)",
+      "Bash(gofmt:*)",
+      "Bash(bun test:*)",
+      "Bash(node --check:*)",
+      "Bash(rg:*)",
+      "Bash(pwsh -NoProfile -File internal/assets/claude/scripts/check-powershell-syntax.ps1:*)",
+      "Bash(perfeckcode verify:*)",
+      "Bash(perfeckcode doctor:*)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/secrets/**)",
+      "Read(**/credentials.json)",
+      "Bash(rm -rf:*)",
+      "Bash(sudo:*)"
+    ],
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(npm install:*)",
+      "Bash(npm i:*)",
+      "Bash(perfeckcode install:*)",
+      "Bash(perfeckcode uninstall:*)"
+    ]
+  }
+}

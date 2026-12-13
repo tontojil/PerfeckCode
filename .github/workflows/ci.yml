@@ -1,0 +1,64 @@
+# CI del binario Go de PerfeckCode: vet, tests, build y tests bun de V2.
+# Las PR de feature van a develop; main es producción final (ver docs/FLUJO-TRABAJO.md).
+# Complementa a ci-verify.yml (sintaxis y reglas, sin IA).
+name: ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go (vet, test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - name: Go vet
+        run: go vet ./...
+      - name: Go test
+        run: go test ./...
+      - name: Build
+        run: go build ./cmd/perfeckcode
+      - name: Smoke install (home temporal)
+        run: |
+          BIN="$(mktemp -d)/perfeckcode"
+          go build -o "$BIN" ./cmd/perfeckcode
+          HOME_TMP="$(mktemp -d)"
+          "$BIN" install --version v1 --home "$HOME_TMP" >/dev/null
+          "$BIN" verify --installed --home "$HOME_TMP" >/dev/null
+          echo "smoke OK"
+
+  bun-v2:
+    name: Bun (tests del perfil V2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - name: Cache de bun
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ hashFiles('internal/assets/opencode/v2/bun.lock') }}
+          restore-keys: bun-
+      - name: Bun install
+        working-directory: internal/assets/opencode/v2
+        run: bun install --frozen-lockfile
+      - name: Bun test V2
+        working-directory: internal/assets/opencode/v2
+        run: bun test tests

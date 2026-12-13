@@ -68,7 +68,7 @@ jobs:
             echo "::error::pwsh no está disponible en el runner"
             exit 1
           fi
-          pwsh -NoProfile -File scripts/check-powershell-syntax.ps1
+          pwsh -NoProfile -File internal/assets/claude/scripts/check-powershell-syntax.ps1
 
       - name: Sintaxis de JavaScript
         shell: bash

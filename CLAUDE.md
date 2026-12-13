@@ -3,9 +3,9 @@
 ## Hierarchy
 
 - `~/.claude/CLAUDE.md` (personal) > this file.
-- `rules/common/*.md` — always-on rules (coding-style, git-workflow, testing, security, patterns).
-- `rules/npm-security.md` — supply chain hardening.
-- Project-level `CLAUDE.md` overrides this file.
+- `internal/assets/claude/rules/common/*.md` — always-on rules (coding-style, git-workflow, testing, security, patterns). Fuente del repo; instalado en `~/.claude/rules/common/`.
+- `internal/assets/claude/rules/npm-security.md` — supply chain hardening.
+- Project-level `CLAUDE.md` overrides this file. Índice de skills del repo: `AGENTS.md`; detalle de capas: `docs/architecture.md`.
 
 ## CLI Tools (non-negotiable)
 
@@ -60,7 +60,7 @@ Install missing tools with `scoop install <tool>`. Binarios en `~/bin/` se agreg
 
 ## Tone & Output
 
-- Español neutro, claro y normal. Sin modismos regionales ni voseo. Ver `output-styles/tonto-jil.md` para las reglas de tono.
+- Español neutro, claro y normal. Sin modismos regionales ni voseo. Ver `internal/assets/claude/output-styles/tonto-jil.md` para las reglas de tono.
 - Directo pero no telegráfico: oraciones completas y buena redacción. "Sin relleno" significa sin muletillas ni paja, no recortar la explicación.
 - Claridad ante todo: explica con contexto suficiente para que se entienda a la primera. Si es código, va primero cuando sea lo más claro; si es explicación, prosa normal.
 - Sin preámbulos vacíos ni cierres. Nada de "Claro!", "Excelente pregunta", "Quedo atento".
@@ -70,13 +70,13 @@ Install missing tools with `scoop install <tool>`. Binarios en `~/bin/` se agreg
 ## Startup
 
 0. **Handoff check**: Si `HANDOFF.md` existe en el proyecto, el hook `SessionStart` lo inyecta automáticamente como contexto adicional y lo archiva como `HANDOFF.md.archived`. Si por alguna razón el hook no se ejecutó, leer `HANDOFF.md` manualmente.
-1. Read `rules/common/*.md` + `rules/npm-security.md`.
+1. Read `internal/assets/claude/rules/common/*.md` + `internal/assets/claude/rules/npm-security.md` (instalados: `~/.claude/rules/...`).
 2. If project has its own `CLAUDE.md`, read it — it overrides this file.
-3. Check `skill-registry.md` before coding. Skills auto-discovered from `skills/` directory.
+3. Check `internal/assets/skill-registry.md` before coding. Skills auto-discovered from `internal/assets/skills/` (instaladas: `~/.claude/skills/`).
 
 ## Agent Orchestration
 
-Use agents PROACTIVELY via Agent tool with `subagent_type`. Agents self-document in `agents/<name>.md`.
+Use agents PROACTIVELY via Agent tool with `subagent_type`. Agents self-document in `internal/assets/claude/agents/<name>.md` (fuente; instalado en `~/.claude/agents/<name>.md` con frontmatter Claude real: name/description/tools/skills).
 
 ### Engineering triggers
 
@@ -122,15 +122,15 @@ Trivial tasks (typo, 1-line fix): execute inline. Paralelos: 4 por defecto para 
 
 DAG: `[constitution] → explore → propose → spec ∥ design → tasks → apply → verify → archive`
 
-- **Constitution** (opcional pre-step): Una vez por proyecto. Define principios no-negociables (`templates/sdd-constitution.md`). Cada feature posterior hace Constitution Check contra estos principios.
-- **Explore → Propose**: `templates/sdd-proposal.md` — problema, scope, alternativas, Constitution Check inicial.
-- **Spec ∥ Design**: `templates/sdd-requirements.md` + `templates/sdd-design.md` — user stories (P1/P2/P3, GWT), EARS, success criteria, technical context, architecture, complexity tracking.
-- **Tasks**: `templates/sdd-tasks.md` — fases (Setup → Foundational → US<n> → Polish), [P] paralelo, [US<n>] tags, checkpoints.
-- **Apply**: `templates/sdd-apply-progress.md` — TDD por task.
-- **Verify**: `templates/sdd-checklist.md` — verificación sistemática (CHK001–CHK041).
+- **Constitution** (opcional pre-step): Una vez por proyecto. Define principios no-negociables (`internal/assets/claude/templates/sdd-constitution.md`). Cada feature posterior hace Constitution Check contra estos principios.
+- **Explore → Propose**: `internal/assets/claude/templates/sdd-proposal.md` — problema, scope, alternativas, Constitution Check inicial.
+- **Spec ∥ Design**: `internal/assets/claude/templates/sdd-requirements.md` + `internal/assets/claude/templates/sdd-design.md` — user stories (P1/P2/P3, GWT), EARS, success criteria, technical context, architecture, complexity tracking.
+- **Tasks**: `internal/assets/claude/templates/sdd-tasks.md` — fases (Setup → Foundational → US<n> → Polish), [P] paralelo, [US<n>] tags, checkpoints.
+- **Apply**: `internal/assets/claude/templates/sdd-apply-progress.md` — TDD por task.
+- **Verify**: `internal/assets/claude/templates/sdd-checklist.md` — verificación sistemática (CHK001–CHK041).
 - **Archive**: specs movidos a `specs/archived/`.
 
-Artifacts in `specs/{change-name}/`. Templates in `templates/`.
+Artifacts in `specs/{change-name}/`. Templates in `internal/assets/claude/templates/`.
 
 Human gates at proposal and spec+design. Max 2 verify→apply cycles. Trivial features: direct implementation, no SDD.
 

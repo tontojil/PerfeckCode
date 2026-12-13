@@ -1,0 +1,23 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "labels": ["dependencies"],
+  "packageRules": [
+    {
+      "matchManagers": ["github-actions"],
+      "matchDatasources": ["github-tags"],
+      "labels": ["dependencies", "ci"],
+      "groupName": "github-actions"
+    },
+    {
+      "matchManagers": ["gomod"],
+      "labels": ["dependencies", "go"]
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["internal/assets/opencode/v2/package.json"],
+      "labels": ["dependencies", "v2-profile"],
+      "groupName": "opencode-v2-profile"
+    }
+  ]
+}

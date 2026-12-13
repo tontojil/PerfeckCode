@@ -2,6 +2,8 @@
 # Configuracion local con claves (solo va settings.template.json)
 settings.json
 **/settings.json
+# Excepción: la config de proyecto compartida (solo permisos, sin secretos).
+!.claude/settings.json
 **/.env
 **/.env.*
 **/secrets/
@@ -14,6 +16,9 @@ settings.json
 **/id_ed25519*
 
 # Dependencias y build
+/perfeckcode
+/perfeckcode.exe
+/.perfeckcode-bin*
 node_modules/
 __pycache__/
 *.pyc

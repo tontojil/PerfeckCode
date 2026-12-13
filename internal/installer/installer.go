@@ -1,0 +1,340 @@
+// Paquete installer: instala el catálogo (catalog) respaldando lo previo.
+//
+// Paridad con install.ps1/install.sh: cada destino existente se mueve a
+// <destino>.backup-<marca> antes de copiar, y settings.json nunca se
+// sobrescribe (solo se crea desde la plantilla si no existe).
+package installer
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/tontojil/perfeckcode/internal/catalog"
+)
+
+// Options resuelve dónde se instala. Home vacío usa el home del usuario;
+// OpenCodeDir vacío usa $XDG_CONFIG_HOME/opencode o ~/.config/opencode;
+// CodexDir vacío usa $CODEX_HOME o ~/.codex (con --home explícito gana el
+// home aislado, igual que en los tests de home de gentle-ai).
+type Options struct {
+	Home        string
+	OpenCodeDir string
+	CodexDir    string
+	Now         time.Time // inyectable para tests
+}
+
+// Resolve devuelve Home, OpenCodeDir y CodexDir efectivos.
+func (o Options) Resolve() (string, string, string, error) {
+	home := o.Home
+	if home == "" {
+		h, err := os.UserHomeDir()
+		if err != nil {
+			return "", "", "", err
+		}
+		home = h
+	}
+	oc := o.OpenCodeDir
+	if oc == "" {
+		// XDG solo sin --home explícito (misma precedencia que CODEX_HOME):
+		// un home aislado (--home) no debe filtrar opencode al home real.
+		if o.Home == "" {
+			if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
+				oc = filepath.Join(xdg, "opencode")
+			}
+		}
+		if oc == "" {
+			oc = filepath.Join(home, ".config", "opencode")
+		}
+	}
+	cx := o.CodexDir
+	if cx == "" {
+		if o.Home != "" {
+			cx = filepath.Join(home, ".codex")
+		} else if env := os.Getenv("CODEX_HOME"); env != "" {
+			cx = env
+		} else {
+			cx = filepath.Join(home, ".codex")
+		}
+	}
+	// Clean: un --home con barra final rompía la comparación de límite
+	// del chequeo anti-symlink (nunca coincidía y subía hasta la raíz).
+	return filepath.Clean(home), filepath.Clean(oc), filepath.Clean(cx), nil
+}
+
+// TargetAbs resuelve la ruta absoluta de un componente.
+func TargetAbs(c catalog.Component, home, openCodeDir, codexDir string) string {
+	if c.OpenCode {
+		return filepath.Join(openCodeDir, filepath.FromSlash(c.Target))
+	}
+	if c.Codex {
+		return filepath.Join(codexDir, filepath.FromSlash(c.Target))
+	}
+	return filepath.Join(home, filepath.FromSlash(c.Target))
+}
+
+func stamp(t time.Time) string { return t.Format("20060102-150405") }
+
+// uniqueBackup devuelve un nombre de respaldo libre para destino.
+// Ante un error que no sea "no existe" aborta: seguir probando nombres
+// ante EACCES/ENOTDIR colgaría la instalación en vez de fallar.
+func uniqueBackup(destino, sufijo string, t time.Time) (string, error) {
+	bk := destino + "." + sufijo + "-" + stamp(t)
+	for i := 1; ; i++ {
+		switch _, err := os.Lstat(bk); {
+		case err == nil:
+			// ocupado: probar el siguiente
+		case os.IsNotExist(err):
+			return bk, nil
+		default:
+			return "", fmt.Errorf("comprobar respaldo %s: %w", bk, err)
+		}
+		bk = fmt.Sprintf("%s.%s-%s-%d", destino, sufijo, stamp(t), i)
+	}
+}
+
+// backup mueve destino a su respaldo. Devuelve la ruta creada o "" si no había nada.
+func backup(destino, sufijo string, t time.Time) (string, error) {
+	if _, err := os.Lstat(destino); os.IsNotExist(err) {
+		return "", nil
+	}
+	bk, err := uniqueBackup(destino, sufijo, t)
+	if err != nil {
+		return "", err
+	}
+	if err := os.Rename(destino, bk); err != nil {
+		return "", fmt.Errorf("respaldar %s: %w", destino, err)
+	}
+	return bk, nil
+}
+
+// checkNoSymlink rechaza destinos cuyo padre (dentro del límite) sea un
+// enlace simbólico: copiaría fuera del destino sin aviso. El límite es el
+// home para componentes Claude y OpenCodeDir para los de opencode (este
+// último puede vivir fuera del home vía XDG_CONFIG_HOME).
+func checkNoSymlink(destino, limite string) error {
+	limite = filepath.Clean(limite)
+	for dir := filepath.Dir(destino); ; dir = filepath.Dir(dir) {
+		if info, err := os.Lstat(dir); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("destino con padre simbólico, instale manualmente: %s", dir)
+		}
+		if filepath.Clean(dir) == limite || filepath.Dir(dir) == dir {
+			return nil
+		}
+	}
+}
+
+// Install instala el plan en opts. Devuelve los respaldos creados.
+func Install(fsys fs.FS, plan []catalog.Component, opts Options) ([]string, error) {
+	home, ocDir, codexDir, err := opts.Resolve()
+	if err != nil {
+		return nil, err
+	}
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	var backups []string
+	for _, c := range plan {
+		dest := TargetAbs(c, home, ocDir, codexDir)
+		bound := home
+		if c.OpenCode {
+			bound = ocDir
+		} else if c.Codex {
+			bound = codexDir
+		}
+		if err := checkNoSymlink(dest, bound); err != nil {
+			return backups, err
+		}
+		if c.Kind == catalog.KindSettings {
+			switch _, err := os.Lstat(dest); {
+			case err == nil:
+				continue // settings.json existente: intacto, como install.ps1
+			case !os.IsNotExist(err):
+				// Nunca crear (ni pisar) ante un error ambiguo de lectura.
+				return backups, fmt.Errorf("%s: comprobar %s: %w", c.Name, dest, err)
+			}
+		} else if ComponentEqual(fsys, c, dest) {
+			// Idéntico en contenido: no respaldar ni recopiar, pero sí
+			// reaplicar permisos (un .sh/.py puede haber perdido el +x).
+			fixPerms(fsys, c, dest)
+			continue
+		} else if bk, err := backup(dest, "backup", now); err != nil {
+			return backups, err
+		} else if bk != "" {
+			backups = append(backups, bk)
+		}
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return backups, err
+		}
+		switch c.Kind {
+		case catalog.KindDir:
+			err = copyDir(fsys, c.Source, dest)
+		default:
+			err = copyFile(fsys, c.Source, dest)
+		}
+		if err != nil {
+			return backups, fmt.Errorf("%s (%s -> %s): %w", c.Name, c.Source, dest, err)
+		}
+	}
+	return backups, nil
+}
+
+// fixPerms reaplica filePerm a los archivos ya idénticos en disco.
+func fixPerms(fsys fs.FS, c catalog.Component, dest string) {
+	if c.Kind != catalog.KindDir {
+		if info, err := os.Stat(dest); err == nil && !info.IsDir() {
+			_ = os.Chmod(dest, filePerm(dest))
+		}
+		return
+	}
+	_ = fs.WalkDir(fsys, c.Source, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, rerr := filepath.Rel(c.Source, path)
+		if rerr != nil {
+			return nil
+		}
+		target := filepath.Join(dest, rel)
+		if info, serr := os.Stat(target); serr == nil && !info.IsDir() {
+			_ = os.Chmod(target, filePerm(target))
+		}
+		return nil
+	})
+}
+
+func filePerm(name string) os.FileMode {
+	if strings.HasSuffix(name, ".sh") || strings.HasSuffix(name, ".py") {
+		return 0o755
+	}
+	return 0o644
+}
+
+func copyFile(fsys fs.FS, source, dest string) error {
+	in, err := fsys.Open(source)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	return writeDest(dest, in)
+}
+
+// writeDest escribe atómico: temporal en el mismo dir + rename, para que
+// un fallo a mitad de copia nunca deje un destino truncado (journal simple
+// del instalador, como el mutation journal de gentle-ai).
+func writeDest(dest string, in io.Reader) error {
+	tmp := fmt.Sprintf("%s.tmp-%d", dest, os.Getpid())
+	for i := 1; ; i++ {
+		out, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, filePerm(dest))
+		if err == nil {
+			if _, err := io.Copy(out, in); err != nil {
+				out.Close()
+				os.Remove(tmp)
+				return err
+			}
+			if err := out.Close(); err != nil {
+				os.Remove(tmp)
+				return err
+			}
+			if err := os.Rename(tmp, dest); err != nil {
+				os.Remove(tmp)
+				return err
+			}
+			return nil
+		}
+		if !os.IsExist(err) {
+			return err
+		}
+		tmp = fmt.Sprintf("%s.tmp-%d-%d", dest, os.Getpid(), i)
+	}
+}
+
+// ComponentEqual compara por contenido (sha256) el destino con la fuente
+// del embed: mismo conjunto de archivos y mismos bytes. Lo comparten el
+// instalador (saltar idénticos) y doctor (verificar lo instalado).
+func ComponentEqual(fsys fs.FS, c catalog.Component, dest string) bool {
+	if c.Kind == catalog.KindDir {
+		want, err1 := hashTreeEmbed(fsys, c.Source)
+		got, err2 := hashTreeDisk(dest)
+		return err1 == nil && err2 == nil && len(want) == len(got) && mapsEqual(want, got)
+	}
+	src, err1 := fs.ReadFile(fsys, c.Source)
+	dst, err2 := os.ReadFile(dest)
+	return err1 == nil && err2 == nil && bytes.Equal(src, dst)
+}
+
+func mapsEqual(a, b map[string][32]byte) bool {
+	for k, v := range a {
+		if b[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
+func hashTreeEmbed(fsys fs.FS, root string) (map[string][32]byte, error) {
+	out := map[string][32]byte{}
+	err := fs.WalkDir(fsys, root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, err := fs.ReadFile(fsys, path)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		out[rel] = sha256.Sum256(raw)
+		return nil
+	})
+	return out, err
+}
+
+func hashTreeDisk(root string) (map[string][32]byte, error) {
+	out := map[string][32]byte{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		out[rel] = sha256.Sum256(raw)
+		return nil
+	})
+	return out, err
+}
+
+// copyDir copia recursivamente source (en el embed) a dest.
+func copyDir(fsys fs.FS, source, dest string) error {
+	return fs.WalkDir(fsys, source, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(source, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dest, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		in, err := fsys.Open(path)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		return writeDest(target, in)
+	})
+}

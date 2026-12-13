@@ -1,0 +1,20 @@
+{
+  "name": "perfeckcode",
+  "description": "Marketplace de PerfeckCode: agentes, skills y comandos para Claude Code.",
+  "owner": {
+    "name": "tontojil",
+    "url": "https://github.com/tontojil"
+  },
+  "plugins": [
+    {
+      "name": "perfeckcode",
+      "description": "Equipo de agentes especialistas, skills por tarea y reglas de verificacion para Claude Code.",
+      "version": "1.0.0",
+      "source": "./",
+      "author": {
+        "name": "tontojil",
+        "url": "https://github.com/tontojil"
+      }
+    }
+  ]
+}

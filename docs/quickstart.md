@@ -1,0 +1,51 @@
+# Quickstart — PerfeckCode
+
+## Opción A: binario de un release (sin Go)
+
+Descargue `perfeckcode` para su plataforma desde Releases y ejecute:
+
+```bash
+perfeckcode install --version v1   # opencode actual (primario tonto-jil)
+perfeckcode install --version v2   # OpenCode 2.0 (primario perfeck)
+perfeckcode doctor --installed     # debe terminar en verde
+```
+
+## Opción B: desde el repo (con Go 1.23+)
+
+```bash
+git clone https://github.com/tontojil/PerfeckCode.git
+cd PerfeckCode
+go build -o perfeckcode ./cmd/perfeckcode
+./perfeckcode install --version v1
+```
+
+En Windows puede usar el wrapper clásico: `powershell -ExecutionPolicy Bypass -File .\install.ps1` (compila el binario y delega; `-Version V2` para el perfil V2). En macOS/Linux: `bash install.sh [--v2]`.
+
+## Qué instala
+
+- opencode: agentes, comandos, `AGENTS.md` y `opencode.jsonc` en `~/.config/opencode/` (V2 suma `cli.json`, `package.json`, `themes/` y `plugins/`).
+- Claude Code: agentes, skills (103 + 24 contrib), comandos, hooks, reglas, plantillas, estilos y scripts en `~/.claude/`.
+- Codex: `AGENTS.md` global, 34 agentes TOML, skills y `config.toml` MCP (solo si no existe) en `~/.codex/` (o `$CODEX_HOME`).
+- Antigravity: rules always-on, 34 agentes, skills y `mcp_config.json` (solo si no existe) en `~/.gemini/config/`.
+- `~/.claude/settings.json` solo se crea desde la plantilla si no existe: **nunca se sobrescribe**. Complete ahí sus claves de proveedor.
+
+Toda instalación previa se respalda como `<ruta>.backup-<fecha>` antes de copiar.
+
+## Desinstalar / volver atrás
+
+```bash
+perfeckcode uninstall            # mueve lo instalado a .uninstall-<fecha> (reversible)
+perfeckcode uninstall --delete   # borra directamente
+```
+
+`settings.json` y los respaldos `.backup-*` quedan intactos en ambos casos.
+
+## Verificación rápida
+
+```bash
+perfeckcode verify               # conteos del contenido embebido
+go test ./...                    # catálogo, instalador y contrato de conteos
+bun test internal/assets/opencode/v2/tests  # perfil V2 (en Linux/WSL para asserts POSIX)
+```
+
+Reinicie opencode o Claude Code y pruebe `@depurador hola`.
