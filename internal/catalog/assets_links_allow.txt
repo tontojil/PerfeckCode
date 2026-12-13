@@ -1,0 +1,6 @@
+# Excepciones revisadas del guard de enlaces (TestAssetsMarkdownReferencesResolve).
+# Una entrada aquí es una excepción revisada a propósito, NO un arreglo: el
+# test falla si una entrada deja de matchear ninguna referencia, para que la
+# lista no se pudra. Formato: ruta/del/asset.md:texto-de-la-referencia.
+skills/compliance-cl/packs/ley-21719/templates/consentimiento.md:URL
+skills/creador-habilidades/assets/SKILL-TEMPLATE.md:references/

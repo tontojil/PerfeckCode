@@ -62,7 +62,7 @@ and `source-mode` inputs, and outputs `pass`, `total-findings`, and `failed-file
 The CLI, Action, and shipped pre-commit hook default to **6 findings per file**
 with `technical` context and `rendered-markdown` source mode.
 
-The [dated gate calibration](../evals/gate-calibration/2026-10-15.md) binds the
+The dated gate calibration binds the
 human-control measurements to the exact detector and corpus revision. It records
 rejection counts and per-register percentiles, including the under-sampled
 single-document `technical-blog` slice. Results can change as detector rules

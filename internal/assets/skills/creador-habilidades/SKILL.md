@@ -80,7 +80,6 @@ metadata:
 ## Resources
 
 - **Templates**: See [assets/](assets/) for {description}
-- **Documentation**: See [references/](references/) for local docs
 
 ```
 
