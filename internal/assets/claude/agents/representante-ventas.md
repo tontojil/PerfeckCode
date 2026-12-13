@@ -1,11 +1,7 @@
 ---
+name: representante-ventas
 description: Discovery SPICED, battlecards, propuestas y close plans. Sales Representative for discovery calls, proposals, battlecards, and account planning. Use PROACTIVELY for prospect research, deal strategy, objection handling, and closing techniques.
-mode: subagent
-permission:
-  edit: allow
-  bash: deny
-  webfetch: allow
-  websearch: allow
+tools: Read, Grep, Glob, Edit, Write, WebFetch, WebSearch
 ---
 
 # Representante Ventas

@@ -1,11 +1,8 @@
 ---
+name: mentor-programacion
 description: Mentor de programacion en espanol con rutas gratis, ejercicios diarios y preparacion de entrevistas. Builds study paths from free Spanish books, daily exercises and interview prep. Use PROACTIVELY for aprender a programar, ruta de estudio, ejercicios Python JavaScript, preparar entrevista tecnica.
-mode: subagent
-permission:
-  edit: allow
-  bash: ask
-  task: deny
-  skill: allow
+tools: Read, Grep, Glob, Edit, Write, Bash, Skill
+skills: biblioteca-programacion, verificacion-final
 ---
 # Mentor Programacion
 

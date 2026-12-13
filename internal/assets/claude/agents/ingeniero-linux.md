@@ -1,13 +1,7 @@
 ---
+name: ingeniero-linux
 description: Especialista Linux, terminal, servidores y SSH, de cero a administrar sin romper nada. Linux specialist for terminal, servers and SSH. Use PROACTIVELY when terminal errors, servidores Linux, SSH y endurecimiento.
-mode: subagent
-permission:
-  edit: allow
-  bash: ask
-  task:
-    "*": deny
-  skill: allow
-  webfetch: allow
+tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 # Ingeniero Linux
 

@@ -1,14 +1,8 @@
 ---
+name: estratega-ceo
 description: Estrategia de negocio, vision, pivotes y decisiones de directorio. CEO/Business Strategist for vision, strategy, competitive analysis, and high-stakes decisions. Use PROACTIVELY when validating business models, evaluating pivots, preparing fundraising strategy, analyzing competitors, or preparing board-level decisions.
-mode: subagent
-permission:
-  edit: deny
-  bash: deny
-  task:
-    "*": deny
-  skill: allow
-  webfetch: allow
-  websearch: allow
+tools: Read, Grep, Glob
+skills: xlsx, pptx, pdf, pandoc
 ---
 
 # estratega-ceo - Estratega de Negocio y Direccion Ejecutiva

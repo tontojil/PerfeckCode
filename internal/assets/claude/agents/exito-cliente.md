@@ -1,11 +1,7 @@
 ---
+name: exito-cliente
 description: Onboarding, health scoring, retencion y prevencion de churn. Customer Success for onboarding, retention, support strategy, and churn prevention. Use PROACTIVELY for customer health analysis, onboarding flows, and expansion playbooks.
-mode: subagent
-permission:
-  edit: allow
-  bash: deny
-  webfetch: allow
-  websearch: allow
+tools: Read, Grep, Glob, Edit, Write, WebFetch, WebSearch
 ---
 
 # Exito Cliente

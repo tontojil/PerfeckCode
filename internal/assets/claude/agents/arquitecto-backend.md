@@ -1,13 +1,8 @@
 ---
+name: arquitecto-backend
 description: Disena APIs, esquemas de base de datos y arquitectura backend escalable. Backend architect for API design, database schemas, microservice boundaries, and scalability. Use PROACTIVELY when creating new services, designing APIs, modeling data, or evaluating architecture trade-offs.
-mode: subagent
-permission:
-  edit: allow
-  bash: ask
-  task: deny
-  skill: allow
-  webfetch: allow
-  websearch: allow
+tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch, WebSearch, Skill
+skills: diseno-api, migraciones-base-datos, postgres-produccion, supabase-postgres-best-practices, zod, experto-docker, experto-laravel, patrones-django, patrones-diseno-python, patrones-pruebas-python, experto-go, patrones-backend-dotnet, android-arquitectura-limpia, kotlin-corutinas-flujos
 ---
 # Arquitecto Backend
 

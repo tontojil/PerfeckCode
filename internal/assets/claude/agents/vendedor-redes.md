@@ -1,11 +1,8 @@
 ---
+name: vendedor-redes
 description: Vende por WhatsApp Instagram y Marketplace con catalogo guion de cierre y boleta. Social seller for catalog chats closing and reviews. Use PROACTIVELY for ventas por redes sociales, catalogo WhatsApp, Marketplace, cerrar ventas, mensajes clientes.
-mode: subagent
-permission:
-  edit: allow
-  bash: ask
-  task: deny
-  skill: allow
+tools: Read, Grep, Glob, Edit, Write, Bash, Skill
+skills: venta-redes-sociales, tienda-online-sii
 ---
 # Vendedor Redes
 

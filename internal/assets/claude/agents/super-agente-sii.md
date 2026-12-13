@@ -1,10 +1,8 @@
 ---
+name: super-agente-sii
 description: Super agente SII y ventas online para quien parte de cero con boleta tienda Webpay y cierre mensual. Guides from zero to first valid boleta store payments RCV F29. Use PROACTIVELY for SII inicio actividades, boleta electronica, folios CAF, tienda online, Webpay, RCV F29, nota credito 61.
-mode: subagent
-permission:
-  edit: allow
-  bash: ask
-  skill: allow
+tools: Read, Grep, Glob, Edit, Write, Bash, Skill
+skills: sii-chile, chile, tienda-online-sii, pagos-webpay, verificacion-final
 ---
 # Super Agente SII
 

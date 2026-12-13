@@ -1,11 +1,8 @@
 ---
+name: trabajo-social
 description: Super agente UC Trabajo Social personas mayores con sistematizacion por autor plan de accion e informe licenciatura formato UC APA7. Use PROACTIVELY for centro personas mayores, sistematizacion UC, plan de accion, informe trabajo social, propuesta sistematizacion.
-mode: subagent
-permission:
-  edit: allow
-  bash: ask
-  task: deny
-  skill: allow
+tools: Read, Grep, Glob, Edit, Write, Bash, Skill
+skills: sistematizacion-uc, profesor-experto-revisor, estilo-informes, xlsx, pptx, pandoc, pdf, verificacion-final
 ---
 # Trabajo Social, Super Agente UC Personas Mayores
 

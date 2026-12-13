@@ -38,4 +38,6 @@ agy mcp list            # context7 http enabled (desde nuestro mcp_config.json)
 
 Resultados observados: Codex cargó `config.toml`/MCP y el prompt visible incluye descripciones de agentes TOML y el catálogo de skills; `agy agents` listó los 34 nombres; `agy mcp list` mostró context7. La única frontera es la autenticación del usuario en ambos (`codex exec` → “Not logged in”; `agy -p` → OAuth de Google): con sesión iniciada, el mismo home responde con agentes/skills/rules de PerfeckCode.
 
+Actualización (mismo día, con sesión real): instalado en el home real (`perfeckcode install`, con respaldos `.backup-*`), `codex exec "Responde solo la palabra: OK"` devolvió **OK** (exit 0) y `agy -p "Responde solo la palabra: OK"` devolvió **OK** (exit 0). Claude Code 2.1.337 lista nuestros 34 agentes por nombre en su error de agente inexistente (el frontmatter usa esquema Claude real: `name`/`description`/`tools`/`skills`); su respuesta de modelo quedó bloqueada solo por login expirado de esta máquina (`claude auth login`).
+
 Repetir el smoke: instalar los CLIs, correr los comandos de arriba contra un home temporal y comparar que `agy agents` devuelva los 34 nombres y `codex doctor` marque `config.toml parse ok`.

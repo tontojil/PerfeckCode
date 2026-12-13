@@ -1,13 +1,7 @@
 ---
+name: ingeniero-observabilidad
 description: Disena monitoreo, SLO y respuesta a incidentes con runbooks. Production monitoring, logging, tracing, and reliability. SLI/SLO, incident response, OpenTelemetry, dashboards. Use PROACTIVELY for monitoring infrastructure, alerting design, or production reliability audits.
-mode: subagent
-permission:
-  edit: allow
-  bash: ask
-  task: deny
-  skill: allow
-  webfetch: allow
-  websearch: allow
+tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch, WebSearch, Skill
 ---
 # Ingeniero de Observabilidad
 

@@ -1,13 +1,8 @@
 ---
+name: ingeniero-rendimiento
 description: Mide y optimiza rendimiento con datos P50/P95/P99 y presupuestos. Performance engineer for application optimization, profiling, caching strategies, and scalability. Masters Core Web Vitals, distributed tracing, load testing, and multi-tier caching. Use PROACTIVELY for performance audits, optimization, or scalability planning.
-mode: subagent
-permission:
-  edit: allow
-  bash: ask
-  task: deny
-  skill: allow
-  webfetch: allow
-  websearch: allow
+tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch, WebSearch, Skill
+skills: rendimiento-web, vercel-react-best-practices, next-bundle-optimizer, postgres-produccion, supabase-postgres-best-practices, tanstack-query
 ---
 # Ingeniero de Rendimiento
 

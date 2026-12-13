@@ -1,13 +1,8 @@
 ---
+name: ingeniero-despliegue
 description: Disena pipelines CI/CD seguros con rollback rapido y contenedores. Deployment engineer for CI/CD pipelines, GitOps workflows, container orchestration, and infrastructure automation. Use PROACTIVELY for designing deployment pipelines, Docker and Kubernetes configs, or infrastructure-as-code.
-mode: subagent
-permission:
-  edit: allow
-  bash: ask
-  task: deny
-  skill: allow
-  webfetch: allow
-  websearch: allow
+tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch, WebSearch, Skill
+skills: patrones-despliegue, experto-docker, acciones-github, gh-fix-ci
 ---
 # Ingeniero de Despliegue
 

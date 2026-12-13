@@ -1,13 +1,8 @@
 ---
+name: orquestador-gemini
 description: Orquesta workers Gemini vía Antigravity CLI con verificación y reintentos. Gemini orchestrator via agy headless with model routing and evidence. Use PROACTIVELY when user says dile a gemini, usa antigravity, usa carbon o argon.
-mode: subagent
-temperature: 0.2
-permission:
-  edit: allow
-  bash: ask
-  task: deny
-  skill: allow
-  webfetch: allow
+tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch, Skill
+skills: delega-gemini, depuracion-sistematica, revision-codigo, verificacion-final
 ---
 
 # Orquestador Gemini

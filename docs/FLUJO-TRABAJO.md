@@ -29,7 +29,7 @@ Instrucciones para seguir mejorando PerfeckCode en cualquier sesión nueva.
 ## 3. Al crear skills o agentes
 
 - Skill: carpeta `internal/assets/skills/<nombre>/SKILL.md` con frontmatter `name` + `description` con tildes y triggers entre paréntesis.
-- Agente: base completa en `internal/assets/claude/agents/<nombre>.md` (frontmatter `name/description/color/model/tools/skills/maxTurns` + rol + pasos + constraints + formato) + wrapper en `internal/assets/opencode/v1/agents/<nombre>.md` y `internal/assets/opencode/v2/agents/<nombre>.md`.
+- Agente: base completa en `internal/assets/claude/agents/<nombre>.md` con frontmatter **Claude Code real** (`name` == archivo, `description`, `tools` derivadas de los permisos del agente —Read/Grep/Glob base + Edit/Write/Bash/WebFetch/WebSearch/Skill según permiso— y `skills` precargadas desde su sección «## Skills»; el modelo hereda el de la sesión) + wrapper en `internal/assets/opencode/v1/agents/<nombre>.md` y `internal/assets/opencode/v2/agents/<nombre>.md` con frontmatter opencode (`mode`/`permission`). Tras editar la base: regenerar Codex/Antigravity con `node internal/assets/codex/tools/gen-agents.mjs`.
 - Registrar: fila en `internal/assets/skill-registry.md` + total, fila con ejemplo en los `AGENTS.md` de cada perfil, y conteos en `README.md` + `contracts/manifest.json` + `catalog.Expected`.
 
 ## 4. Igualar instalado

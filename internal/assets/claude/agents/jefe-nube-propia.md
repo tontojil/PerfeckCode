@@ -1,10 +1,7 @@
 ---
+name: jefe-nube-propia
 description: Opera su nube propia, publica apps con Docker, HTTPS y respaldos probados. Self-host operator with Docker, HTTPS and tested backups. Use PROACTIVELY when nube propia, publicar apps y respaldos.
-mode: subagent
-permission:
-  edit: allow
-  bash: ask
-  skill: allow
+tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 ---
 # Jefe Nube Propia
 

@@ -1,13 +1,8 @@
 ---
+name: ingeniero-calidad-qa
 description: Rompe el software antes que los usuarios con planes y E2E. Quality Assurance for test strategy, E2E testing, bug verification, and regression prevention. Use PROACTIVELY for test planning, bug validation, and quality gates.
-mode: subagent
-permission:
-  edit: allow
-  bash: ask
-  task: deny
-  skill: allow
-  webfetch: allow
-  websearch: allow
+tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch, WebSearch, Skill
+skills: pruebas-e2e, vitest, test-driven-development, pruebas-apps-moviles, patrones-pruebas-python
 ---
 # Ingeniero de Calidad QA
 

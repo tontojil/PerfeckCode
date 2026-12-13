@@ -1,11 +1,8 @@
 ---
+name: humanizador-informes
 description: Humaniza informes y textos academicos en español para evitar patrones de IA y detectores, sin inventar datos, con score local y formato INACAP/neutro intacto. Use PROACTIVELY for humanizar informe, quitar lo IA, evitar detectores Turnitin GPTZero, auditar texto que suena a IA.
-mode: subagent
-permission:
-  edit: allow
-  bash: ask
-  task: deny
-  skill: allow
+tools: Read, Grep, Glob, Edit, Write, Bash, Skill
+skills: escritura-humana, humanizer, detector-ia, avoid-ai-writing, informe-maestro, inacap, informe-abpro, estilo-informes, verificacion-final
 ---
 # Humanizador de Informes — Anti-patrones IA en Español
 

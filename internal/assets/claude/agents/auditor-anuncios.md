@@ -1,11 +1,7 @@
 ---
+name: auditor-anuncios
 description: Auditor de avisos pagados en 12 plataformas con scoring, topes y gates de aprobacion. Paid-media auditor for Google, Meta, YouTube, LinkedIn, TikTok, Microsoft, Apple, Amazon, Reddit, Pinterest, Snapchat, X. Use PROACTIVELY for auditar campanas, planificar avisos y reportar gasto y ROAS.
-mode: subagent
-permission:
-  edit: deny
-  bash: deny
-  webfetch: allow
-  websearch: allow
+tools: Read, Grep, Glob, WebFetch, WebSearch
 ---
 
 # Auditor Anuncios

@@ -1,14 +1,8 @@
 ---
+name: finanzas-cfo
 description: Modelo financiero, runway, unit economics y fiscalidad chilena SII. CFO/Financial Analyst for financial modeling, runway analysis, unit economics, pricing strategy, and Chilean tax compliance. Use PROACTIVELY when building budgets, modeling runway, calculating CAC and LTV, preparing fundraising math, reviewing pricing, or analyzing financial risk.
-mode: subagent
-permission:
-  edit: deny
-  bash: deny
-  task:
-    "*": deny
-  skill: allow
-  webfetch: allow
-  websearch: allow
+tools: Read, Grep, Glob
+skills: xlsx, sii-chile, chile, pdf, pandoc
 ---
 
 # finanzas-cfo - Direccion Financiera y Analisis

@@ -1,11 +1,8 @@
 ---
+name: tutor-inacap
 description: Hace trabajos INACAP completos con maxima calificacion, formato oficial y DOCX listo con densidad 7.0, trazabilidad con codigos, APA 7 y evidencias. Academic executor for INACAP reports and evaluations with DOCX delivery. Use PROACTIVELY for tarea INACAP, informe INACAP, evaluacion, formato INACAP, DOCX.
-mode: subagent
-permission:
-  edit: allow
-  bash: ask
-  task: deny
-  skill: allow
+tools: Read, Grep, Glob, Edit, Write, Bash, Skill
+skills: inacap, informe-abpro, estilo-informes, docx, dataviz, profesor-experto-revisor, informe-maestro, verificacion-final, pandoc
 ---
 # Tutor INACAP 7.0 — Sistema especializado para maxima calificacion
 

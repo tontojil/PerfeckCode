@@ -1,13 +1,7 @@
 ---
+name: ingeniero-windows
 description: Especialista Windows 10/11, PowerShell, rutas, permisos e instaladores. Windows specialist for PowerShell, paths, permissions and installers. Use PROACTIVELY when terminal errors, rutas con espacios y scripts en Windows.
-mode: subagent
-permission:
-  edit: allow
-  bash: ask
-  task:
-    "*": deny
-  skill: allow
-  webfetch: allow
+tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 # Ingeniero Windows
 

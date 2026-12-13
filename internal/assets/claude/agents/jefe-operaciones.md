@@ -1,14 +1,8 @@
 ---
+name: jefe-operaciones
 description: Procesos operativos, SOP, proveedores y seguimiento de proyectos. Operations Manager for processes, SOPs, vendor evaluation, and project management. Use PROACTIVELY when documenting processes, evaluating vendors, optimizing workflows, tracking multi-workstream projects, or preparing operational reviews.
-mode: subagent
-permission:
-  edit: deny
-  bash: deny
-  task:
-    "*": deny
-  skill: allow
-  webfetch: allow
-  websearch: allow
+tools: Read, Grep, Glob
+skills: xlsx, pdf, pptx, pandoc
 ---
 
 # jefe-operaciones - Gerencia de Operaciones y Procesos
