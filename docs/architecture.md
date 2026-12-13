@@ -11,7 +11,7 @@ internal/assets               Única fuente instalable (go:embed)
   claude/                     agentes, comandos, hooks, rules, templates, output-styles, scripts
   opencode/v1/                perfil opencode actual (primario tonto-jil)
   opencode/v2/                perfil OpenCode 2.0 (primario perfeck) + tests bun no embebidos
-  skills/                     103 base + 24 contrib
+  skills/                     106 base + 24 contrib (130 en total)
 internal/catalog              Componentes (fuente embed → destino home) y ExpectedCounts
 internal/installer            Copia con respaldo .backup-<fecha>; settings.json inmutable
 internal/doctor               VerifyEmbed (conteos/archivos clave) y VerifyInstalled
@@ -44,11 +44,11 @@ Mismas rutas reales que codifica gentle-ai en sus adapters, con capas propias de
 - **Codex** (`~/.codex`, o `$CODEX_HOME`): `AGENTS.md` global (mayúsculas, lo exige el CLI), 34 agentes custom **TOML** generados desde los agentes fuente (`codex/tools/gen-agents.mjs`; `doctor` valida estructura y CI parsea), skills en `~/.codex/skills/` (mismo árbol `SKILL.md`) y `config.toml` con MCP context7 creado **solo si no existe** (KindSettings: jamás pisa tu config).
 - **Antigravity/agy** (root compartido `~/.gemini/config` de CLI 1.4+ y desktop): 2 rules always-on partidas por tamaño (`perfeckcode-core` + `perfeckcode-delegacion`, adaptadas desde el `AGENTS.md` V2 con rutas/destinatario de este cliente), 34 agentes MD generados, skills y `mcp_config.json` (context7) solo si no existe.
 
-Más allá de gentle-ai: un solo `perfeckcode install` deja los cuatro clientes (opencode V1/V2, Claude, Codex, Antigravity) con los mismos 34 agentes y 127 skills, y `doctor --installed` verifica por hash los cuatro destinos, no solo conteos.
+Más allá de gentle-ai: un solo `perfeckcode install` deja los cuatro clientes (opencode V1/V2, Claude, Codex, Antigravity) con los mismos 34 agentes y 130 skills, y `doctor --installed` verifica por hash los cuatro destinos, no solo conteos.
 
 ## Gobernanza y optimizaciones (de gentle-ai)
 
-- Skills: `doctor` valida cada `SKILL.md` (frontmatter con `name` == carpeta —soporta block scalars YAML— y `description` no trivial) y que `skill-registry.md` liste las 127 skills. Es el equivalente al skillregistry de gentle-ai, sin tocar el contenido de las skills.
+- Skills: `doctor` valida cada `SKILL.md` (frontmatter con `name` == carpeta —soporta block scalars YAML— y `description` no trivial) y que `skill-registry.md` liste las 130 skills. Es el equivalente al skillregistry de gentle-ai, sin tocar el contenido de las skills.
 - Instalador: escritura atómica (temporal + rename, nunca destino truncado) y salto de componentes idénticos por hash sha256 (reinstalar sin cambios no crea respaldos).
 - Contratos: `contracts/manifest.schema.json` fija las claves del manifiesto; un test de Go valida manifiesto contra schema, catálogo y embed.
 - Repo: templates de issue/PR, `renovate.json`, workflow de release por tag `v*` (GoReleaser), `AI_POLICY.md` y ADRs en `docs/decisions/`. Actions fijadas a SHA completo con comentario de versión.

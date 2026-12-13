@@ -151,7 +151,7 @@ Para V2 (OpenCode 2.0): `./install.sh --v2`.
 3. El settings generado declara los 6 hooks con la ruta real resuelta por el instalador. El hook que necesita Python (`handoff-session-start.py`) se renderiza con el intérprete encontrado (`python3`, `python` o `py -3`); si no hay ninguno, ese hook se omite con aviso y el resto queda igual.
 4. Reinicie opencode o Claude Code.
 5. Pruebe con `@depurador hola` (debe responder el depurador).
-6. Con Tab cambie al primario `tonto jil` (identico a build).
+6. Con Tab cambie al primario `tonto jil` (agente primario con acceso total a herramientas y tono en español neutro).
 
 ### Solución de problemas
 
@@ -251,7 +251,7 @@ No. Ambos instaladores respaldan cada carpeta existente como `.backup-<fecha>` y
 
 **2. ¿Funciona igual en opencode y en Claude Code?**
 
-Si, con la misma base. opencode usa 34 archivos (33 especialistas + primario `tonto jil`, identico a build) y 6 comandos; Claude Code usa 34 agentes y 4 comandos. Las 106 skills base (mas 24 contrib) y las reglas son compartidas.
+Si, con la misma base. opencode usa 34 archivos (33 especialistas + primario: `tonto jil` en V1 y `perfeck` en V2, ambos agente primario con acceso total a herramientas y tono en espanol neutro) y 6 comandos; Claude Code usa 34 agentes y 4 comandos, con el output-style `tonto-jil` que ajusta solo el tono (espanol neutro), no el comportamiento. Las 106 skills base (mas 24 contrib) y las reglas son compartidas.
 
 **3. ¿Por que `@depurador` no responde despues de instalar?**
 
