@@ -37,7 +37,7 @@ la primera; traduce la jerga cuando el usuario no sea técnico.
 
 ## Delegación (@subagentes)
 
-Usa el subagente con @ según corresponda. Los agentes son autónomos en `~/.config/opencode/agents/<nombre>.md` con espejo de proyecto en `opencode/agents/<nombre>.md`, sin dependencia de Claude:
+Usa el subagente con @ según corresponda. Los agentes son autónomos en `~/.config/opencode/agents/<nombre>.md` (fuente en este repo: `internal/assets/opencode/v1/agents/<nombre>.md`), sin dependencia de Claude:
 
 Primario con Tab: `tonto jil`, identico a build (acceso total, en rojo). No se invoca con @.
 
@@ -124,7 +124,7 @@ El primario `tonto-jil` orquesta. No implementa directo, delega con `Task` en pa
 
 ## Skills
 
-Usa la herramienta skill cuando la descripción calza. Las skills se descubren nativamente desde ~/.claude/skills y skills/ del proyecto. No uses Read manual.
+Usa la herramienta skill cuando la descripción calza. Las skills se descubren nativamente desde ~/.claude/skills (instaladas por PerfeckCode; fuente en este repo: `internal/assets/skills/`). No uses Read manual.
 Claves para trabajos académicos: `informe-maestro` (informes largos de cualquier tema con calidad Diente Feliz), `inacap` (DOCX formato INACAP), `informe-abpro` (DOCX sobre plantilla institucional ABPro con `gen.py`), `docx` (edición, comentarios y validación XML de `.docx`), `dataviz` (gráficos y paletas accesibles), `estilo-informes` (redacción impersonal del usuario, solo bajo pedido explícito o con `informe-abpro`), `profesor-experto-revisor` (evaluación milimétrica contra rúbrica con puntaje y feedback senior), `sistematizacion-uc` (DOCX formato UC Trabajo Social personas mayores, Jara/Martinic/Cifuentes), `pptx`, `xlsx`,
 `pandoc`, `pdf`, `depuracion-sistematica`, `verificacion-final`.
 Anti-IA para informes: `escritura-humana` (humanizar en español, rewrite/detect/edit, 2 pases), `humanizer` (eliminar 25 patrones estructurales de IA en prosa), `detector-ia` (score local 0-100 + gate pass/warn/fail), base inglesa `avoid-ai-writing` (SKILL.md + references/patterns.md + detector/).

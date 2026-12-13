@@ -1,7 +1,7 @@
 {
   "rules": [
     {
-      "path": "hooks/**",
+      "path": "internal/assets/claude/hooks/**",
       "rule": "Precisión de hooks: secret-detect debe marcar solo credenciales reales (prefijos sk-, ghp_, AKIA y cabeceras BEGIN PRIVATE KEY); no debe bloquear placeholders de plantilla como PEQUE_AQUI_SU_TOKEN ni claves de ejemplo documentadas. Un falso positivo que bloquea un commit limpio es un defecto. Los hooks son scripts, así que aplica también la seguridad de Bash: cita siempre las variables que llevan rutas, usa `set -euo pipefail` cuando el script lo permita, y valida las rutas antes de `rm -rf`, `mv` o `cp -r` sobre destinos de usuario; valida que el origen existe y que el destino no queda vacío, respalda lo anterior antes de sobrescribirlo, y no incrustes claves ni tokens.",
       "merge_system_rule": true
     },

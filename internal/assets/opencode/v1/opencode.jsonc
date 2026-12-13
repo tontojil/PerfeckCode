@@ -7,7 +7,7 @@
   // Tono: español neutro y normal en todas las respuestas.
   // Esta instrucción garantiza que el cambio queda aplicado aunque AGENTS.md no se cargue.
   "instructions": [
-    "Habla en español neutro, claro y normal en todas las respuestas. Usa oraciones completas y buena redacción. Ver opencode/AGENTS.md para las reglas completas."
+    "Habla en español neutro, claro y normal en todas las respuestas. Usa oraciones completas y buena redacción. Ver el AGENTS.md global de este perfil para las reglas completas (en el repo: internal/assets/opencode/v1/AGENTS.md; instalado: ~/.config/opencode/AGENTS.md)."
   ],
   // Catalogo MCP con encendido bajo demanda.
   // Solo context7 (remoto, barato) queda siempre encendido.
