@@ -1,18 +1,23 @@
 {
   "rules": [
     {
-      "path": "**/*.{sh,ps1}",
-      "rule": "En scripts de instalación y desinstalación, verifica que toda operación destructiva (`rm -rf`, `rm`, `mv`, `cp -r`, truncados con `>`) use rutas entre comillas y aborte cuando la ruta destino quede vacía; una variable desnuda como `$1` o `$HOME` sin comillas puede borrar o mover más de lo previsto. Si el script sobrescribe una configuración existente, debe crear una copia de seguridad antes, como hace `install.sh` con `mv \"$2\" \"$BK\"`. Comprueba además la paridad entre la versión de Bash y la de PowerShell: las mismas validaciones, los mismos abortos y el mismo tratamiento de errores.",
+      "path": "hooks/**",
+      "rule": "Precisión de hooks: secret-detect debe marcar solo credenciales reales (prefijos sk-, ghp_, AKIA y cabeceras BEGIN PRIVATE KEY); no debe bloquear placeholders de plantilla como PEQUE_AQUI_SU_TOKEN ni claves de ejemplo documentadas. Un falso positivo que bloquea un commit limpio es un defecto. Los hooks son scripts, así que aplica también la seguridad de Bash y de PowerShell: cita siempre las variables que llevan rutas, valida que el origen existe y que el destino no queda vacío antes de mover o borrar, respalda lo anterior antes de sobrescribirlo, y no incrustes claves ni tokens.",
       "merge_system_rule": true
     },
     {
-      "path": "**/*.{json,yaml,yml}",
-      "rule": "Verifica que el JSON o YAML sea sintácticamente válido y que no contenga credenciales reales. Los marcadores de posición evidentes se admiten únicamente en archivos de plantilla (`*.template.*`): `settings.template.json` incluye `PEQUE_AQUI_SU_TOKEN` de forma intencional, así que no lo reportes como secreto filtrado. En cualquier otro archivo de configuración, un token, una clave o una URL con credenciales es un hallazgo. En `settings.template.json`, confirma además que `permissions.deny` siga bloqueando `.env`, `secrets/` y `credentials.json`.",
+      "path": "**/*.ps1",
+      "rule": "Compatibilidad PowerShell 5.1: prohibido usar sintaxis exclusiva de PS7 (operador ternario, operador de nulidad ??, ni encadenado &&). Usa -LiteralPath en rutas de usuario. Valida que el origen existe antes de mover o borrar el destino y respalda lo anterior con sufijo .backup-<fecha>. Nada de claves, tokens ni contraseñas incrustados en el script.",
       "merge_system_rule": true
     },
     {
-      "path": "**/*",
-      "rule": "Busca claves, tokens o credenciales reales escritas en código, documentación o ejemplos. En este repositorio los marcadores de posición son intencionales solo dentro de archivos de plantilla; en cualquier otro archivo, un valor con forma de credencial es un hallazgo. Verifica también que los ejemplos de configuración no animen a desactivar las guardas de seguridad que el proyecto ya trae, y que las rutas de los ejemplos no apunten fuera del directorio del usuario.",
+      "path": "**/*.sh",
+      "rule": "Seguridad en Bash: cita siempre las variables que llevan rutas, usa set -euo pipefail cuando el script lo permita, y valida las rutas antes de rm -rf, mv o cp -r sobre destinos de usuario. Nada de claves o tokens incrustados.",
+      "merge_system_rule": true
+    },
+    {
+      "path": "**/*.jsonc",
+      "rule": "Configuraciones opencode: prohibido incrustar claves API o tokens en texto plano; los secretos van por variables de entorno con sintaxis {env:VAR}. Mantén el campo $schema y no dejes comentarios que rompan el JSONC.",
       "merge_system_rule": true
     }
   ]

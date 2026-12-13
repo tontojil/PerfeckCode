@@ -1,12 +1,12 @@
 #Requires -Version 5.1
 # Instalador PerfeckCode (Windows 10/11). Respalda lo existente y copia la config.
-# Uso V1 (su PC actual): powershell -ExecutionPolicy Bypass -File install.ps1
+# Uso V1 = opencode actual (este PC): powershell -ExecutionPolicy Bypass -File install.ps1
 # Uso V2 (otras personas): powershell -ExecutionPolicy Bypass -File install.ps1 -Version V2
 param([string]$Version = "V1")
 $ErrorActionPreference = "Stop"
 if ($PSScriptRoot) { $Repo = $PSScriptRoot } else { $Repo = Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-# Origen exclusivo por version dentro del mismo repo. V1 es su configuracion actual.
+# Origen exclusivo por version dentro del mismo repo. V1 = opencode actual; V2 = OpenCode 2.0.
 $OpenCodeSrc = "$Repo\opencode-v1"
 if ($Version -eq "V2") { $OpenCodeSrc = "$Repo\opencode-v2" }
 # Compatibilidad: si aun no existe la carpeta versionada, usa opencode/ clasico.

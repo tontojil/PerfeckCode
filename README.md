@@ -14,6 +14,8 @@ Configuracion para opencode y Claude Code: agentes especialistas, skills por tar
   - [macOS / Linux (Bash)](#macos--linux-bash)
   - [Después de instalar](#después-de-instalar)
   - [Solución de problemas](#solución-de-problemas)
+- [Servidores MCP: encendido bajo demanda](#servidores-mcp-encendido-bajo-demanda)
+- [Revisión de código reforzada con OCR](#revisión-de-código-reforzada-con-ocr)
 - [Estructura del repositorio](#estructura-del-repositorio)
 - [Seguridad](#seguridad)
 - [FAQ](#faq)
@@ -24,6 +26,8 @@ Configuracion para opencode y Claude Code: agentes especialistas, skills por tar
 PerfeckCode convierte su asistente de programacion (opencode o Claude Code) en un equipo de trabajo definido: en lugar de un chat que parte de cero en cada sesion, usted obtiene especialistas a los que llama por nombre, habilidades que se activan segun la tarea y reglas que exigen evidencia antes de declarar algo como terminado.
 
 Usted describe el objetivo en lenguaje normal y el sistema deriva al especialista que corresponde, con sus reglas y herramientas ya cargadas. Usted revisa el resultado, no el proceso.
+
+El repositorio mantiene dos perfiles según la versión de opencode: **V1 es opencode actual** (primario `tonto-jil`, carpeta `opencode-v1/`) y **V2 es OpenCode 2.0** (primario `perfeck`, carpeta `opencode-v2/`). `opencode/` es la copia clásica de compatibilidad de V1. Ambos perfiles comparten agentes, skills y reglas; lo que cambia es el formato de configuración y el nombre del primario.
 
 ## Por qué existe
 
@@ -79,7 +83,9 @@ El detalle del flujo (capturar, reproducir, aislar, probar, corregir) esta defin
 | 34 archivos en opencode/agents | 33 especialistas con @ mas el primario `tonto jil`, identico a build (se elige con Tab). Incluye `@orquestador-gemini` para delegar a Antigravity |
 | 34 agentes en Claude Code | Mismos 34 especialistas en `claude-agents/` |
 | 102 skills base (+ 24 contrib) | Backend, frontend, React/Next.js, Postgres, Zod, movil, documentos universitarios/DOCX, dataviz, normativa Chile, DevOps, testing, seguridad, anti-IA, delegación Gemini (`delega-gemini`) |
-| Comandos en opencode | `/verify` (evidencia antes del "listo"), `/ralph` (itera hasta terminar) |
+| Comandos en opencode | 6 comandos en `opencode/commands`: `/verify`, `/ralph` y los 4 de equipo (`/equipo-programacion`, `/equipo-informes`, `/equipo-negocios`, `/equipo-sistemas`) |
+| Servidores MCP | 5 definidos en `opencode.jsonc` con encendido bajo demanda: `context7` siempre activo; `fetch`, `playwright` y `go-docs` apagados; `packet-tracer` solo para agentes de infraestructura. Ver [Servidores MCP](#servidores-mcp-encendido-bajo-demanda) |
+| Revisión de código (OCR) | Open Code Review (`ocr`) como primera pasada rápida sobre diffs; complementa a `@revisor-codigo` en V1 (opencode actual) y al `subagent revisor-codigo` en V2 (OpenCode 2.0). Reglas del proyecto en `.opencodereview/rule.json` |
 | Comandos en Claude Code | 4 comandos en `claude-commands/` (`code-review`, `security-scan`, `plan`, `model-route`) |
 | Reglas | Estilo de codigo, flujo git, testing, seguridad y anti-filtracion de secretos en `rules/` |
 | Plantillas SDD | 7 plantillas de especificacion en `templates/` |
@@ -96,6 +102,7 @@ Cada agente y cada skill es un archivo Markdown que usted puede leer y ajustar.
 | opencode o Claude Code | Instalado y en el PATH | Instalado y en el PATH |
 | Node.js 18+ | `winget install OpenJS.NodeJS` | `brew install node` o su gestor de paquetes |
 | Git | `winget install Git.Git` | Preinstalado o `brew install git` |
+| Open Code Review (`ocr`) (opcional) | `npm.cmd i -g @alibaba-group/open-code-review` | `npm i -g @alibaba-group/open-code-review` |
 | PowerShell 5.1+ / Bash | Incluido en Windows | Incluido |
 
 ### Windows (PowerShell)
@@ -108,6 +115,8 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 Si Windows bloquea el script, esa linea lo permite solo para esta ejecucion, sin cambiar nada permanente.
 
+Por defecto se instala la configuracion V1 (opencode actual) desde `opencode-v1/`. Para la configuracion V2 (OpenCode 2.0), use `install.ps1 -Version V2`; ver `opencode-v2/README.md`.
+
 ### macOS / Linux (Bash)
 
 ```bash
@@ -116,6 +125,8 @@ cd PerfeckCode
 chmod +x install.sh
 ./install.sh
 ```
+
+Para V2 (OpenCode 2.0): `./install.sh --v2`.
 
 ### Después de instalar
 
@@ -131,15 +142,50 @@ chmod +x install.sh
 - **Windows bloquea `install.ps1`**: use la linea con `-ExecutionPolicy Bypass` tal cual.
 - **`./install.sh: permiso denegado`**: ejecute `chmod +x install.sh` primero.
 - **Quiere volver atras**: elimine las carpetas instaladas y renombre los respaldos `.backup-<fecha>` quitandoles el sufijo.
+- **`fetch`, `playwright` o `go-docs` no aparecen**: estan apagados por diseno (encendido bajo demanda). Cambie `enabled` a `true` en `~/.config/opencode/opencode.jsonc` y reinicie. Ver [Servidores MCP](#servidores-mcp-encendido-bajo-demanda).
+- **Packet Tracer no esta en el agente primario**: es intencional, para no gastar contexto en sesiones normales. Pida la topologia via `@ingeniero-linux` o `@ingeniero-windows`; ellos si cargan esas herramientas.
+
+## Servidores MCP: encendido bajo demanda
+
+opencode carga la configuracion una sola vez al arrancar: no existe un encendido "al usar" dentro de la sesion. Por eso la politica es apagar lo que no se usa: un servidor desconectado ni siquiera arranca su proceso, y las herramientas de un agente sin permiso no se envian al modelo, asi que tampoco gastan contexto.
+
+| Servidor | Estado por defecto | Motivo |
+|---|---|---|
+| `context7` | Encendido siempre | Remoto, sin proceso local. Sus definiciones son baratas y se usan en cualquier sesion. |
+| `fetch` | Apagado | Redundante con la herramienta `webfetch` nativa de opencode. |
+| `playwright` | Apagado | Pesado (Node + navegador). Encender solo para tareas E2E o web. |
+| `go-docs` | Apagado | Solo sirve para documentacion de Go. |
+| `packet-tracer` | Encendido, pero sin cargar en el primario | El servidor conecta, pero sus herramientas llegan solo a 6 agentes de infraestructura (`ingeniero-windows`, `ingeniero-linux`, `ingeniero-despliegue`, `ingeniero-observabilidad`, `ingeniero-rendimiento`, `ingeniero-calidad-qa`). Pida las topologias via uno de ellos. |
+
+Para usar un MCP apagado: cambie `"enabled": false` a `"enabled": true` en `~/.config/opencode/opencode.jsonc` y reinicie opencode. Las entradas de herramientas por agente ya quedan listas en el bloque `agent`, asi que basta con encender el servidor.
+
+Donde vive la verdad:
+
+- Lo que opencode carga de verdad es `~/.config/opencode/opencode.jsonc` y los agentes instalados en `~/.config/opencode/agents/`.
+- Este repositorio guarda espejos que **no se cargan solos**: `opencode-v1/` es la fuente que instala `install.ps1` por defecto (V1 = opencode actual, primario `tonto-jil`), `opencode-v2/` es la configuracion V2 = OpenCode 2.0 (primario `perfeck`) y `opencode/` es la copia clasica de compatibilidad de V1. Los tres deben quedar iguales entre si y contra lo instalado; si vuelve a correr el instalador, este respalda lo anterior con `.backup-<fecha>` antes de copiar.
+- En V2 la misma politica se expresa con `disabled: true|false` dentro de `mcp.servers`, en vez de `enabled` (ver `opencode-v2/README.md`).
+
+## Revisión de código reforzada con OCR
+
+[Open Code Review](https://open-codereview.ai) (`ocr`, de Alibaba, licencia Apache-2.0) revisa diffs de Git con un modelo a elección y devuelve comentarios anclados a la línea. Se usa como primera pasada antes del juicio profundo del agente revisor: es más barato (cerca de un noveno de los tokens que pedirle la revisión completa a un agente general) y más consistente, porque la selección de archivos, las reglas y la posición de cada comentario las resuelve código determinista, no el prompt.
+
+- Revisar cambios locales: `ocr review` (con `--from main` para una rama, `--commit <hash>` para un commit, `--preview` para listar sin llamar al modelo; `ocr scan --path <dir>` audita sin diff).
+- Complemento, no reemplazo: OCR encuentra una fracción de los defectos reales (en su benchmark, alrededor de 1 de cada 5 en el mejor caso), así que «0 hallazgos» nunca es aprobación de merge. El juicio final sigue en `@revisor-codigo` (V1, opencode actual) o en el `subagent revisor-codigo` (V2, OpenCode 2.0).
+- Modo delegado: con opencode en ambas versiones, `ocr` puede delegar la ejecución en el agente anfitrión usando tu propia suscripción, sin API key adicional para OCR; el gasto igual cuenta contra tu cuota.
+- Reglas del proyecto: `.opencodereview/rule.json` en la raíz suma reglas propias (`merge_system_rule: true`) sobre los instaladores, los hooks y la configuración, sin perder la cobertura interna.
 
 ## Estructura del repositorio
 
 ```text
 PerfeckCode/
-├── opencode/               # 34 archivos (33 especialistas + primario tonto jil), 2 comandos, AGENTS.md global, opencode.jsonc
+├── opencode-v1/            # V1 = opencode actual; lo instala install.ps1 por defecto (primario tonto-jil): 34 agentes, 6 comandos, AGENTS.md, opencode.jsonc
+├── opencode-v2/            # V2 = OpenCode 2.0 (primario perfeck): cli.json, temas, plugins y tests
+├── opencode/               # Copia clasica de compatibilidad de V1 (opencode actual), gemela de opencode-v1/
 ├── claude-agents/          # 34 agentes para Claude Code
 ├── claude-commands/        # 4 comandos para Claude Code
 ├── skills/                 # 102 skills base, cada una con SKILL.md (+ 24 en contrib/)
+├── docs/                   # Notas de orquestacion y seguridad V2
+├── .opencodereview/        # Reglas OCR del proyecto (rule.json)
 ├── output-styles/          # estilo tonto-jil
 ├── rules/                  # 5 reglas en common/ mas npm-security.md
 ├── templates/              # 7 plantillas de especificacion (SDD)
@@ -148,13 +194,14 @@ PerfeckCode/
 ├── skill-registry.md       # indice de las 126 skills (102 base + 24 contrib)
 ├── settings.template.json  # plantilla SIN claves
 ├── security_rules.md       # protocolos de seguridad y operacion
+├── FLUJO-TRABAJO.md        # como seguir trabajando en este repo
 ├── CLAUDE.md               # instrucciones globales
-├── install.ps1             # instalador Windows
-├── install.sh              # instalador macOS/Linux
+├── install.ps1             # instalador Windows (-Version V1 por defecto, V2 opcional)
+├── install.sh              # instalador macOS/Linux (--v2 opcional)
 └── LICENSE                 # MIT
 ```
 
-Conteos verificados en esta revision: 34 archivos en `opencode/agents`, 34 en `claude-agents`, 102 directorios base con SKILL.md en `skills` (+ 24 en `skills/contrib`), 6 comandos en `opencode/commands`, 4 en `claude-commands`.
+Conteos verificados en esta revision: 34 archivos en `opencode/agents`, 34 en `opencode-v1/agents` y 34 en `opencode-v2/agents`; 34 en `claude-agents`; 102 directorios base con SKILL.md en `skills` (+ 24 en `skills/contrib`); 6 comandos en `opencode/commands`, 4 en `claude-commands`; 5 reglas en `rules/common`; 6 hooks.
 
 ## Seguridad
 
@@ -185,6 +232,10 @@ En la mayoria de los casos falta reiniciar la aplicacion. Cierre opencode o Clau
 **4. ¿Como actualizo o revierto?**
 
 Para actualizar, repita el `git clone` o `git pull` y ejecute el instalador de su sistema; lo anterior queda respaldado. Para revertir, elimine las carpetas instaladas y renombre los respaldos `.backup-<fecha>` quitandoles el sufijo.
+
+**5. ¿Por que `playwright`, `fetch` o `go-docs` no aparecen, y como los activo?**
+
+Estan apagados por diseno: opencode no conecta MCPs bajo demanda dentro de una sesion, asi que mantenerlos encendidos gasta proceso y contexto sin necesidad. Para usar uno, cambie `"enabled"` a `true` en `~/.config/opencode/opencode.jsonc` y reinicie opencode. `packet-tracer` si esta encendido, pero el agente primario no carga sus herramientas; delegue el trabajo de redes a un agente de infraestructura. Ver [Servidores MCP](#servidores-mcp-encendido-bajo-demanda).
 
 ## Licencia
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Instalador PerfeckCode (macOS/Linux). Respalda lo existente y copia la config.
-# Uso V1 (su PC actual): bash install.sh
+# Uso V1 = opencode actual (este PC): bash install.sh
 # Uso V2 (otras personas): bash install.sh --v2
 set -euo pipefail
 SRC="${BASH_SOURCE[0]:-$0}"
