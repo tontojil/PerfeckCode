@@ -1,6 +1,7 @@
 package uninstall_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -232,6 +233,221 @@ func TestEstadoAusenteDegradaACatalogo(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(oc, "agents")); !os.IsNotExist(err) {
 		t.Fatal("el comportamiento de catálogo debía retirar agents")
+	}
+}
+
+// ===== Reintento acotado en uninstall (T12) =====
+//
+// El uninstall envuelve con el MISMO reintento acotado del instalador
+// (installer.RetryPolicy / RetryDelays) sus dos operaciones idempotentes:
+// el rename reversible y el RemoveAll de --delete. Las primitivas y la
+// política se inyectan vía Options, así que el caso "archivo sostenido"
+// es determinista en cualquier plataforma, sin depender del GOOS.
+
+// errOcupado simula el fallo transitorio de un archivo sostenido por
+// otro proceso (ERROR_SHARING_VIOLATION en Windows): el predicado de la
+// política inyectada lo declara transitorio.
+var errOcupado = errors.New("archivo sostenido por otro proceso (simulado)")
+
+// errPermanente simula un fallo que ningún reintento despeja (p. ej. un
+// permiso): el predicado lo declara NO transitorio.
+var errPermanente = errors.New("fallo permanente (simulado)")
+
+// politicaUninstallPrueba arma la política inyectada: dos esperas
+// rápidas grabadas en esperas (los tests no duermen) y un predicado que
+// solo juzga transitoria la señal de ocupado.
+func politicaUninstallPrueba(esperas *[]time.Duration) *installer.RetryPolicy {
+	return &installer.RetryPolicy{
+		Delays: []time.Duration{time.Millisecond, 2 * time.Millisecond},
+		Sleep:  func(d time.Duration) { *esperas = append(*esperas, d) },
+		Transient: func(err error) bool {
+			return errors.Is(err, errOcupado)
+		},
+	}
+}
+
+// instalarEn arma el install completo de v1 en un home hermético (con
+// estado válido: modo propiedad del uninstall) y devuelve las opciones
+// y la ruta del árbol agents de OpenCode, el destino que los tests
+// observan.
+func instalarEn(t *testing.T) (installer.Options, string) {
+	t.Helper()
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	opts := installer.Options{Home: home, OpenCodeDir: oc,
+		Now:         time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+		PythonProbe: func() (string, error) { return "python3", nil }}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	return opts, filepath.Join(oc, "agents")
+}
+
+// TestUninstallReintentaRenameTransitorioYExito (T12): con un rename que
+// falla dos veces con un error transitorio (archivo sostenido) y luego
+// tiene éxito, el uninstall termina bien: se reintentó con el calendario
+// inyectado y el árbol quedó en su respaldo reversible.
+func TestUninstallReintentaRenameTransitorioYExito(t *testing.T) {
+	opts, agents := instalarEn(t)
+	intentos := 0
+	rename := func(from, to string) error {
+		intentos++
+		if intentos <= 2 {
+			return errOcupado
+		}
+		return os.Rename(from, to)
+	}
+	var esperas []time.Duration
+	uopts := uninstall.Options{Options: opts, Retry: politicaUninstallPrueba(&esperas), Rename: rename}
+	removed, err := uninstall.Run(uopts)
+	if err != nil {
+		t.Fatalf("el reintento debía despejar el fallo transitorio: %v", err)
+	}
+	if len(removed) == 0 {
+		t.Fatal("el uninstall debía retirar rutas")
+	}
+	if intentos < 3 {
+		t.Fatalf("el rename no se reintentó: intentos = %d, se esperaban >= 3 (2 fallos + 1 éxito)", intentos)
+	}
+	if len(esperas) != 2 || esperas[0] != time.Millisecond || esperas[1] != 2*time.Millisecond {
+		t.Fatalf("esperas = %v, se esperaban las 2 del calendario inyectado, en orden", esperas)
+	}
+	if _, err := os.Stat(agents); !os.IsNotExist(err) {
+		t.Fatal("el destino debía quedar movido fuera de su lugar")
+	}
+	if _, err := os.Stat(agents + ".uninstall-20261201-000000"); err != nil {
+		t.Fatalf("falta el respaldo reversible .uninstall-20261201-000000: %v", err)
+	}
+}
+
+// TestUninstallRenamePermanenteVuelveSinCambios (T12): un fallo que
+// ningún reintento despeja sale de inmediato con el MISMO error, sin
+// esperas ni reintentos, y ni el conteo de retiradas ni el destino
+// cambian — igual que antes del reintento.
+func TestUninstallRenamePermanenteVuelveSinCambios(t *testing.T) {
+	opts, agents := instalarEn(t)
+	llamadas := 0
+	rename := func(from, to string) error {
+		llamadas++
+		return errPermanente
+	}
+	var esperas []time.Duration
+	uopts := uninstall.Options{Options: opts, Retry: politicaUninstallPrueba(&esperas), Rename: rename}
+	removed, err := uninstall.Run(uopts)
+	if err != errPermanente {
+		t.Fatalf("el fallo permanente debía volver SIN CAMBIOS, volvió %v", err)
+	}
+	if len(removed) != 0 {
+		t.Fatalf("removed = %v, se esperaba vacío: el conteo de retiradas no cambia", removed)
+	}
+	if llamadas != 1 {
+		t.Fatalf("un fallo permanente no se reintenta: llamadas = %d, se esperaba 1", llamadas)
+	}
+	if len(esperas) != 0 {
+		t.Fatalf("un fallo permanente no duerme: esperas = %v", esperas)
+	}
+	if _, err := os.Stat(agents); err != nil {
+		t.Fatalf("el destino debía quedar intacto en su lugar: %v", err)
+	}
+}
+
+// TestUninstallDeleteReintentaRemoveTransitorioYExito (T12): el --delete
+// usa el mismo reintento para el RemoveAll; con un fallo transitorio dos
+// veces y éxito después, el árbol se elimina y no queda respaldo.
+func TestUninstallDeleteReintentaRemoveTransitorioYExito(t *testing.T) {
+	opts, agents := instalarEn(t)
+	llamadas := 0
+	remove := func(path string) error {
+		llamadas++
+		if llamadas <= 2 {
+			return errOcupado
+		}
+		return os.RemoveAll(path)
+	}
+	var esperas []time.Duration
+	uopts := uninstall.Options{Options: opts, Delete: true, Retry: politicaUninstallPrueba(&esperas), RemoveTree: remove}
+	removed, err := uninstall.Run(uopts)
+	if err != nil {
+		t.Fatalf("el reintento debía despejar el fallo transitorio: %v", err)
+	}
+	if len(removed) == 0 {
+		t.Fatal("el uninstall --delete debía retirar rutas")
+	}
+	if llamadas < 3 {
+		t.Fatalf("el RemoveAll no se reintentó: llamadas = %d, se esperaban >= 3", llamadas)
+	}
+	if len(esperas) != 2 || esperas[0] != time.Millisecond || esperas[1] != 2*time.Millisecond {
+		t.Fatalf("esperas = %v, se esperaban las 2 del calendario inyectado, en orden", esperas)
+	}
+	if _, err := os.Stat(agents); !os.IsNotExist(err) {
+		t.Fatal("el destino debía eliminarse")
+	}
+	if _, err := os.Stat(agents + ".uninstall-20261201-000000"); !os.IsNotExist(err) {
+		t.Fatal("--delete no debe dejar respaldo reversible")
+	}
+}
+
+// TestUninstallDeleteRemovePermanenteVuelveSinCambios (T12): en --delete
+// un fallo permanente sale con el MISMO error, sin reintento ni espera,
+// y el destino queda en su lugar.
+func TestUninstallDeleteRemovePermanenteVuelveSinCambios(t *testing.T) {
+	opts, agents := instalarEn(t)
+	llamadas := 0
+	remove := func(path string) error {
+		llamadas++
+		return errPermanente
+	}
+	var esperas []time.Duration
+	uopts := uninstall.Options{Options: opts, Delete: true, Retry: politicaUninstallPrueba(&esperas), RemoveTree: remove}
+	removed, err := uninstall.Run(uopts)
+	if err != errPermanente {
+		t.Fatalf("el fallo permanente debía volver SIN CAMBIOS, volvió %v", err)
+	}
+	if len(removed) != 0 {
+		t.Fatalf("removed = %v, se esperaba vacío: el conteo de retiradas no cambia", removed)
+	}
+	if llamadas != 1 {
+		t.Fatalf("un fallo permanente no se reintenta: llamadas = %d, se esperaba 1", llamadas)
+	}
+	if len(esperas) != 0 {
+		t.Fatalf("un fallo permanente no duerme: esperas = %v", esperas)
+	}
+	if _, err := os.Stat(agents); err != nil {
+		t.Fatalf("el destino debía quedar intacto en su lugar: %v", err)
+	}
+}
+
+// TestUninstallDeletePermanenteEnDegradacionConservaElMensaje (T12): en
+// degradación al catálogo, el fallo permanente de --delete conserva el
+// mensaje de siempre, envuelto con el nombre del componente.
+func TestUninstallDeletePermanenteEnDegradacionConservaElMensaje(t *testing.T) {
+	opts, agents := instalarEn(t)
+	if err := os.WriteFile(installer.StatePath(opts.Home), []byte("{corrupto"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	remove := func(path string) error { return errPermanente }
+	var esperas []time.Duration
+	uopts := uninstall.Options{Options: opts, Delete: true, Retry: politicaUninstallPrueba(&esperas), RemoveTree: remove}
+	removed, err := uninstall.Run(uopts)
+	if !errors.Is(err, errPermanente) {
+		t.Fatalf("el error permanente debía seguir envuelto con %v, volvió %v", errPermanente, err)
+	}
+	if err == error(errPermanente) {
+		t.Fatal("en degradación el fallo debía venir envuelto con el nombre del componente, como siempre")
+	}
+	if len(esperas) != 0 {
+		t.Fatalf("un fallo permanente no duerme: esperas = %v", esperas)
+	}
+	if len(removed) != 0 {
+		t.Fatalf("removed = %v, se esperaba vacío: el conteo de retiradas no cambia", removed)
+	}
+	if _, err := os.Stat(agents); err != nil {
+		t.Fatalf("el destino debía quedar intacto en su lugar: %v", err)
 	}
 }
 

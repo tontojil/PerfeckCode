@@ -29,6 +29,23 @@ import (
 type Options struct {
 	installer.Options
 	Delete bool
+
+	// Retry (T12) aplica el MISMO reintento acotado del instalador a las
+	// operaciones idempotentes del uninstall: el rename reversible y el
+	// RemoveAll de --delete (repetir cualquiera deja el mismo resultado
+	// final). nil usa installer.DefaultRetryPolicy (calendario
+	// RetryDelays). Inyectable para que los tests no duerman; un
+	// predicado o sueño nil dentro de la política se completa con los de
+	// producción (installer.TransientFS, time.Sleep).
+	Retry *installer.RetryPolicy
+
+	// Rename y RemoveTree son las primitivas de sistema de archivos del
+	// uninstall (nil usa os.Rename y os.RemoveAll). Inyectables en los
+	// tests para simular un archivo sostenido por otro proceso sin
+	// depender del GOOS del host. No reemplazan a installer.Options.
+	// RemoveAll (que sigue vigente SOLO para la poda).
+	Rename     func(from, to string) error
+	RemoveTree func(path string) error
 }
 
 // warnSi emite un aviso si hay escritor de avisos (Warn puede ser nil
@@ -37,6 +54,42 @@ func (o Options) warnSi(format string, args ...any) {
 	if o.Warn != nil {
 		o.Warn(fmt.Sprintf(format, args...))
 	}
+}
+
+// politicaReintento devuelve la política de reintento acotado (T12)
+// efectiva: la inyectada o la de producción (installer.DefaultRetryPolicy,
+// calendario RetryDelays). Un predicado o sueño nil dentro de la política
+// se completa con los de producción.
+func (o Options) politicaReintento() installer.RetryPolicy {
+	p := installer.DefaultRetryPolicy()
+	if o.Retry != nil {
+		p = *o.Retry
+	}
+	if p.Transient == nil {
+		p.Transient = installer.TransientFS
+	}
+	if p.Sleep == nil {
+		p.Sleep = time.Sleep
+	}
+	return p
+}
+
+// renombrar mueve from a to con la primitiva inyectada (os.Rename por
+// defecto), igual que el resto de las inyecciones del paquete.
+func (o Options) renombrar(from, to string) error {
+	if o.Rename != nil {
+		return o.Rename(from, to)
+	}
+	return os.Rename(from, to)
+}
+
+// borrarArbol elimina path con la primitiva inyectada (os.RemoveAll por
+// defecto), igual que renombrar.
+func (o Options) borrarArbol(path string) error {
+	if o.RemoveTree != nil {
+		return o.RemoveTree(path)
+	}
+	return os.RemoveAll(path)
 }
 
 // Run desinstala lo instalado. Con estado válido usa el ledger de
@@ -151,7 +204,7 @@ func Run(opts Options) ([]string, error) {
 // mueve a <dest>.uninstall-<marca> con su manifiesto reversible (T9).
 func quitar(dest string, now time.Time, opts Options) error {
 	if opts.Delete {
-		return os.RemoveAll(dest)
+		return opts.politicaReintento().Do(func() error { return opts.borrarArbol(dest) })
 	}
 	return moverReversible(dest, filepath.Base(dest), now, opts)
 }
@@ -161,7 +214,7 @@ func quitar(dest string, now time.Time, opts Options) error {
 // componente.
 func quitarPlan(dest, nombre string, now time.Time, opts Options) error {
 	if opts.Delete {
-		if err := os.RemoveAll(dest); err != nil {
+		if err := opts.politicaReintento().Do(func() error { return opts.borrarArbol(dest) }); err != nil {
 			return fmt.Errorf("%s: %w", nombre, err)
 		}
 		return nil
@@ -174,7 +227,10 @@ func quitarPlan(dest, nombre string, now time.Time, opts Options) error {
 
 // moverReversible mueve dest a <dest>.uninstall-<marca> (con desempate
 // -N, mismo criterio que installer.uniqueBackup: ante un error que no
-// sea ENOENT, abortar) y le escribe el manifiesto reversible (T9).
+// sea ENOENT, abortar) y le escribe el manifiesto reversible (T9). El
+// rename va envuelto en el reintento acotado del instalador (T12):
+// repetirlo es idempotente — bk se comprobó inexistente y el rename es
+// atómico; un fallo permanente vuelve sin cambios, igual que siempre.
 func moverReversible(dest, nombre string, now time.Time, opts Options) error {
 	bk := fmt.Sprintf("%s.uninstall-%s", dest, now.Format("20060102-150405"))
 	for i := 1; ; i++ {
@@ -182,8 +238,8 @@ func moverReversible(dest, nombre string, now time.Time, opts Options) error {
 		case err == nil:
 			bk = fmt.Sprintf("%s.uninstall-%s-%d", dest, now.Format("20060102-150405"), i)
 		case os.IsNotExist(err):
-			if err := os.Rename(dest, bk); err != nil {
-				return err
+			if rerr := opts.politicaReintento().Do(func() error { return opts.renombrar(dest, bk) }); rerr != nil {
+				return rerr
 			}
 			// Manifiesto del respaldo reversible (T9): sin checksum, la
 			// dedup solo aplica a respaldos de install. Un fallo aquí es
