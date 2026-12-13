@@ -1,6 +1,6 @@
 # Evals de enrutamiento de skills
 
-PerfeckCode instala 127 skills, pero ninguna prueba verifica que un agente
+PerfeckCode instala 130 skills, pero ninguna prueba verifica que un agente
 elija la skill correcta frente a un pedido real. `evals/skills-routing.json`
 existe para eso: casos de enrutamiento que se validan en CI con
 `go test ./internal/catalog -run SkillsRouting`.

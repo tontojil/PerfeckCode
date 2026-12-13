@@ -58,5 +58,5 @@ opencode agent list                               # exit 0, sin errores
 ## 6. Revisión con agentes
 
 - Cambios chicos: 2-3 agentes relacionados, 3 pasadas, solo lectura.
-- Cambios grandes: los 24 agentes, 3-5 pasadas, respuesta breve (máx 8-12 líneas cada uno).
+- Cambios grandes: los 34 agentes, 3-5 pasadas, respuesta breve (máx 8-12 líneas cada uno).
 - Aplique solo lo mejor, sincronice y vuelva a verificar.
