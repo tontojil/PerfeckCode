@@ -1425,3 +1425,343 @@ func TestMensajeLockRutaPegable(t *testing.T) {
 		t.Fatalf("el error debía nombrar el lock en forma pegable %s: %v", installer.QuotePath(rutaLock(home)), err)
 	}
 }
+
+// ===== --merge-hooks: fusión de hooks en un settings.json existente =====
+
+// fixtureSettingsExtranjero escribe un settings.json preexistente con
+// dos entradas de hook extranjeras en PreToolUse: una que apunta a un
+// script que SÍ existe (otra herramienta) y una colgante (el archivo no
+// existe). Devuelve la ruta del settings y los dos comandos.
+func fixtureSettingsExtranjero(t *testing.T, home string) (settings, extranjero, colgante string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	legacyDir := filepath.Join(home, "tools", "otra-tool")
+	if err := os.MkdirAll(legacyDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacyDir, "legacy-check.sh"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	extranjero = filepath.ToSlash(filepath.Join(legacyDir, "legacy-check.sh"))
+	colgante = filepath.ToSlash(filepath.Join(legacyDir, "gone.sh"))
+	fixture := fmt.Sprintf(`{
+  "env": {"MIO": "1"},
+  "hooks": {
+    "PreToolUse": [
+      {"matcher": "Bash", "hooks": [{"type": "command", "command": %q}]},
+      {"matcher": "Write", "hooks": [{"type": "command", "command": %q}]}
+    ]
+  }
+}`, extranjero, colgante)
+	settings = filepath.Join(home, ".claude", "settings.json")
+	if err := os.WriteFile(settings, []byte(fixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return settings, extranjero, colgante
+}
+
+// comandosDeHooksArchivo extrae evento → comandos de un settings.json
+// en disco (defensivo: formas inesperadas no aportan comandos).
+func comandosDeHooksArchivo(t *testing.T, ruta string) map[string][]string {
+	t.Helper()
+	raw, err := os.ReadFile(ruta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("settings.json no es JSON válido: %v\n%s", err, raw)
+	}
+	out := map[string][]string{}
+	hooks, _ := doc["hooks"].(map[string]any)
+	for event, rawLista := range hooks {
+		lista, ok := rawLista.([]any)
+		if !ok {
+			continue
+		}
+		for _, e := range lista {
+			em, ok := e.(map[string]any)
+			if !ok {
+				continue
+			}
+			hs, ok := em["hooks"].([]any)
+			if !ok {
+				continue
+			}
+			for _, h := range hs {
+				hm, ok := h.(map[string]any)
+				if !ok {
+					continue
+				}
+				if cmd, ok := hm["command"].(string); ok && cmd != "" {
+					out[event] = append(out[event], cmd)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// optsMerge base hermética sobre el home pedido.
+func optsMerge(home string, now time.Time) installer.Options {
+	return installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
+		CodexDir: filepath.Join(home, ".codex"), Now: now, PythonProbe: probeFija("python3")}
+}
+
+// planSoloSettings reduce el plan v1 al componente de settings: la
+// fusión de hooks no depende de los demás componentes y así los tests
+// no pagan la copia del catálogo completo (la ruta full-install la
+// cubre el e2e del CLI en internal/app).
+func planSoloSettings(t *testing.T) []catalog.Component {
+	t.Helper()
+	todos, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan []catalog.Component
+	for _, c := range todos {
+		if c.Source == "settings.template.json" {
+			plan = append(plan, c)
+		}
+	}
+	if len(plan) != 1 {
+		t.Fatalf("se esperaba 1 componente de settings, hay %d", len(plan))
+	}
+	return plan
+}
+
+// TestInstallSinMergeDejaSettingsByteIdentico (contracto create-only):
+// con settings.json preexistente y SIN --merge-hooks, el archivo queda
+// byte a byte idéntico y el install avisa una línea que nombra la
+// opción --merge-hooks para cablear los hooks.
+func TestInstallSinMergeDejaSettingsByteIdentico(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	settings, _, _ := fixtureSettingsExtranjero(t, home)
+	antes, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var avisos []string
+	opts := optsMerge(home, time.Date(2026, 6, 7, 8, 9, 10, 0, time.UTC))
+	opts.Warn = func(a string) { avisos = append(avisos, a) }
+	plan := planSoloSettings(t)
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	despues, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(antes) != string(despues) {
+		t.Fatalf("settings.json cambió sin --merge-hooks:\nantes:\n%s\ndespués:\n%s", antes, despues)
+	}
+	huboAviso := false
+	for _, a := range avisos {
+		if strings.Contains(a, "--merge-hooks") && strings.Contains(a, "intacto") {
+			huboAviso = true
+		}
+	}
+	if !huboAviso {
+		t.Fatalf("install debió avisar una línea que nombra --merge-hooks; avisos:\n%s", strings.Join(avisos, "\n"))
+	}
+}
+
+// TestInstallMergeHooksAnadeSeisConservaExtranjeroYRespalda (T28):
+// con --merge-hooks sobre un settings existente se añaden los 6 hooks
+// de PerfeckCode, las entradas extranjeras sobreviven intactas (sin
+// reordenar: quedan primeras y nuestra entrada va al final), hay un
+// respaldo .backup-<marca> y el resultado es JSON válido.
+func TestInstallMergeHooksAnadeSeisConservaExtranjeroYRespalda(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	settings, extranjero, colgante := fixtureSettingsExtranjero(t, home)
+	now := time.Date(2026, 6, 7, 8, 9, 10, 0, time.UTC)
+	opts := optsMerge(home, now)
+	opts.MergeHooks = true
+	var añadidos []string
+	var existentes int
+	opts.MergeHooksReport = func(a []string, e int) { añadidos, existentes = a, e }
+	plan := planSoloSettings(t)
+	backups, _, err := installer.Install(assets.FS, plan, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Respaldo con la convención .backup-<marca> y la retención normal.
+	if len(backups) != 1 {
+		t.Fatalf("se esperaba 1 respaldo, hubo %d: %v", len(backups), backups)
+	}
+	entries, err := installer.ListBackups(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Source != installer.BackupSourceInstall {
+		t.Fatalf("respaldos del settings = %+v, se esperaba 1 de install", entries)
+	}
+	// Informe: 6 añadidos y las 2 entradas preexistentes intactas.
+	if len(añadidos) != 6 {
+		t.Fatalf("añadidos = %v (%d), se esperaban los 6 hooks", añadidos, len(añadidos))
+	}
+	if existentes != 2 {
+		t.Fatalf("existentes = %d, se esperaban 2 (las entradas extranjeras)", existentes)
+	}
+	// Los comandos de la plantilla renderizada están, los extranjeros
+	// siguen y la colgante no se tocó.
+	got := comandosDeHooksArchivo(t, settings)
+	var cSettings catalog.Component
+	for _, c := range plan {
+		if c.Source == "settings.template.json" {
+			cSettings = c
+			break
+		}
+	}
+	if cSettings.Source != "settings.template.json" {
+		t.Fatal("el plan no declara el componente de settings")
+	}
+	rendered, _, err := installer.RenderSettings(assets.FS, cSettings, home, probeFija("python3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plantilla map[string]any
+	if err := json.Unmarshal(rendered, &plantilla); err != nil {
+		t.Fatalf("la plantilla renderizada no es JSON válido: %v", err)
+	}
+	wantCmds := 0
+	for event, rawLista := range plantilla["hooks"].(map[string]any) {
+		lista := rawLista.([]any)
+		for _, e := range lista {
+			em := e.(map[string]any)
+			for _, h := range em["hooks"].([]any) {
+				cmd := h.(map[string]any)["command"].(string)
+				wantCmds++
+				if !contiene(got[event], cmd) {
+					t.Fatalf("falta el hook de %s tras la fusión: %q\nsettings:\n%s", event, cmd, got)
+				}
+			}
+		}
+	}
+	if wantCmds != 6 {
+		t.Fatalf("la plantilla renderizada trae %d hooks, se esperaban 6", wantCmds)
+	}
+	if !contiene(got["PreToolUse"], extranjero) || !contiene(got["PreToolUse"], colgante) {
+		t.Fatalf("las entradas extranjeras debían sobrevivir intactas: %v", got["PreToolUse"])
+	}
+	// Sin reordenar: las extranjeras van primeras y la nuestra al final.
+	if got["PreToolUse"][0] != extranjero || got["PreToolUse"][1] != colgante {
+		t.Fatalf("las entradas preexistentes debían conservar el orden: %v", got["PreToolUse"])
+	}
+	// Otras claves del usuario intactas.
+	raw, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("el settings fusionado no es JSON válido: %v\n%s", err, raw)
+	}
+	env, ok := doc["env"].(map[string]any)
+	if !ok || env["MIO"] != "1" {
+		t.Fatalf("la clave env del usuario debía sobrevivir: %v", doc["env"])
+	}
+}
+
+// TestInstallMergeHooksEsIdempotente: una segunda corrida con el flag
+// no añade nada, lo dice y no crea otro respaldo ni reescribe el archivo.
+func TestInstallMergeHooksEsIdempotente(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	settings, _, _ := fixtureSettingsExtranjero(t, home)
+	now := time.Date(2026, 6, 7, 8, 9, 10, 0, time.UTC)
+	plan := planSoloSettings(t)
+	opts := optsMerge(home, now)
+	opts.MergeHooks = true
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	trasUno, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var añadidos []string
+	var existentes int
+	opts.MergeHooksReport = func(a []string, e int) { añadidos, existentes = a, e }
+	backups2, _, err := installer.Install(assets.FS, plan, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(añadidos) != 0 {
+		t.Fatalf("la segunda fusión debía añadir nada, añadió %v", añadidos)
+	}
+	if existentes != 8 { // 2 extranjeras + 6 nuestras
+		t.Fatalf("existentes = %d, se esperaban 8", existentes)
+	}
+	if len(backups2) != 0 {
+		t.Fatalf("la segunda fusión no debía crear respaldo: %v", backups2)
+	}
+	entries, err := installer.ListBackups(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("debía seguir habiendo 1 respaldo, hay %d", len(entries))
+	}
+	trasDos, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(trasUno) != string(trasDos) {
+		t.Fatal("la segunda fusión no debía reescribir el settings")
+	}
+}
+
+// TestInstallMergeHooksJSONInvalidoAborta: un settings.json existente
+// que no es JSON válido aborta la fusión con el error de parseo en el
+// mensaje, sin respaldo ni escritura.
+func TestInstallMergeHooksJSONInvalidoAborta(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	settings := filepath.Join(home, ".claude", "settings.json")
+	roto := "{ esto no es json"
+	if err := os.WriteFile(settings, []byte(roto), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 6, 7, 8, 9, 10, 0, time.UTC)
+	opts := optsMerge(home, now)
+	opts.MergeHooks = true
+	plan := planSoloSettings(t)
+	_, _, err := installer.Install(assets.FS, plan, opts)
+	if err == nil {
+		t.Fatal("la fusión sobre JSON inválido debía abortar con error")
+	}
+	if !strings.Contains(err.Error(), "JSON") {
+		t.Fatalf("el error debía nombrar el problema de JSON: %v", err)
+	}
+	entries, err := installer.ListBackups(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("JSON inválido no debía crear respaldo: %v", entries)
+	}
+	después, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(después) != roto {
+		t.Fatalf("JSON inválido no debía tocarse: %q", después)
+	}
+}
+
+func contiene(lista []string, s string) bool {
+	for _, v := range lista {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}

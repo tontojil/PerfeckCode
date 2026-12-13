@@ -72,6 +72,21 @@ type Options struct {
 	// Informacional: el plan lo arma el llamador.
 	Profile string
 
+	// MergeHooks (opt-in, --merge-hooks): cuando settings.json YA existe
+	// (sin esto es create-only), añade los hooks de PerfeckCode que
+	// falten sin tocar ninguna entrada del usuario. Un archivo que no es
+	// JSON válido aborta con el error de parseo y no cambia nada.
+	MergeHooks bool
+
+	// MergeHooksReport recibe el resultado de la fusión cuando corrió
+	// (solo con MergeHooks y settings.json existente y válido): añadidos
+	// lista cada hook añadido ("<evento>[<matcher>] → <script>", vacío
+	// cuando nada faltaba: la fusión es idempotente) y existentes cuenta
+	// las entradas de hooks preexistentes que quedaron intactas. nil la
+	// descarta; el CLI la usa para imprimir qué se añadió y qué quedó
+	// intacto.
+	MergeHooksReport func(añadidos []string, existentes int)
+
 	// LockStaleAfter es la ventana de caducidad del lock (T10): un lock
 	// sin latido reciente por más que esto se considera huérfano y se
 	// recupera. 0 o negativo usa DefaultLockStaleAfter. Inyectable para
@@ -1014,9 +1029,27 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 				if c.Route == catalog.RouteCodex && c.Target == "config.toml" {
 					avisoFusionMCP(dest, opts)
 				}
+				// T28 (--merge-hooks): con el flag, añadir los hooks de
+				// PerfeckCode que falten sin tocar nada más; sin el flag,
+				// comportamiento de hoy (intacto) + aviso de una línea
+				// que nombra la opción.
+				if c.Source == "settings.template.json" {
+					if opts.MergeHooks {
+						bk, merr := mergeHooksEn(fsys, c, dest, home, opts, now)
+						if merr != nil {
+							return backups, omitidosPython, merr
+						}
+						if bk != "" {
+							backups = append(backups, bk)
+						}
+					} else {
+						opts.warnf("%s ya existe y quedó intacto (create-only); para añadir los hooks de PerfeckCode sin tocar el resto use: perfeckcode install --merge-hooks", dest)
+					}
+				}
 				// No registrado: existe pero esta corrida no lo escribió,
 				// así que no se reclama propiedad (tgrep: jamás tocar una
-				// entrada no propia).
+				// entrada no propia). La fusión tampoco: el settings sigue
+				// siendo del usuario y uninstall jamás lo toca.
 				continue
 			case !os.IsNotExist(err):
 				// Nunca crear (ni pisar) ante un error ambiguo de lectura.
@@ -1088,6 +1121,177 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 		}
 	}
 	return backups, omitidosPython, nil
+}
+
+// ===== Fusión de hooks en settings.json existente (T28, --merge-hooks) =====
+//
+// settings.json es create-only: cuando el usuario ya tiene uno (el caso
+// normal), los 6 hooks de PerfeckCode nunca quedan cableados y la capa
+// de hooks queda inerte. --merge-hooks es la vía opt-in: añade SOLO las
+// entradas que faltan, respalda antes con la convención .backup-<marca>
+// y escribe atómico. Jamás elimina, reordena ni reescribe una entrada
+// existente — incluidas las que apuntan a archivos que no existen.
+
+// mergeHooksEn fusiona los hooks de la plantilla renderizada en un
+// settings.json EXISTENTE. Por cada evento y matcher de la plantilla,
+// si ninguna entrada existente con el mismo matcher declara el comando
+// EXACTO del hook, la entrada completa de la plantilla se agrega AL
+// FINAL de la lista del evento (la igualdad exacta de comando hace la
+// fusión idempotente). Sin nada por añadir: ni respaldo ni escritura y
+// el informe lo dice. Con algo por añadir: respaldo primero (misma
+// convención y retención que install), escritura atómica (temporal +
+// rename) y poda de la familia. Un archivo que no es JSON válido
+// aborta con el error de parseo y no cambia nada. Devuelve la ruta del
+// respaldo creado ("" si no hubo).
+func mergeHooksEn(fsys fs.FS, c catalog.Component, dest, home string, opts Options, now time.Time) (string, error) {
+	disk, err := os.ReadFile(dest)
+	if err != nil {
+		return "", fmt.Errorf("%s: leer %s: %w", c.Name, dest, err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(disk, &doc); err != nil {
+		return "", fmt.Errorf("%s: settings.json existente no es JSON válido; fusión abortada, no se cambió nada: %v", c.Name, err)
+	}
+	rendered, _, err := RenderSettings(fsys, c, home, opts.ProbePython())
+	if err != nil {
+		return "", fmt.Errorf("%s: renderizar la plantilla: %w", c.Name, err)
+	}
+	var plantilla map[string]any
+	if err := json.Unmarshal(rendered, &plantilla); err != nil {
+		return "", fmt.Errorf("%s: la plantilla renderizada no es JSON válido: %v", c.Name, err)
+	}
+	hooksExistentes, _ := doc["hooks"].(map[string]any)
+	if hooksExistentes == nil {
+		hooksExistentes = map[string]any{}
+	}
+	existentes := 0
+	for _, raw := range hooksExistentes {
+		if lista, ok := raw.([]any); ok {
+			existentes += len(lista)
+		}
+	}
+	var añadidos []string
+	for event, rawGrupo := range plantillaHooks(plantilla) {
+		grupo, ok := rawGrupo.([]any)
+		if !ok {
+			continue
+		}
+		lista, _ := hooksExistentes[event].([]any)
+		var listaNueva []any
+		for _, te := range grupo {
+			em, ok := te.(map[string]any)
+			if !ok {
+				continue
+			}
+			if entradaPresente(lista, em) {
+				continue
+			}
+			listaNueva = append(listaNueva, em)
+			añadidos = append(añadidos, fmt.Sprintf("%s%s → %s", event, etiquetaMatcher(em), HookScriptName(comandoDe(em))))
+		}
+		if len(listaNueva) > 0 {
+			hooksExistentes[event] = append(lista, listaNueva...)
+		}
+	}
+	if len(añadidos) == 0 {
+		if opts.MergeHooksReport != nil {
+			opts.MergeHooksReport(nil, existentes)
+		}
+		return "", nil
+	}
+	if _, ok := doc["hooks"].(map[string]any); !ok {
+		doc["hooks"] = hooksExistentes
+	}
+	bk, dedup, err := backup(dest, "backup", now, BackupSourceInstall, opts)
+	if err != nil {
+		return "", err
+	}
+	if dedup {
+		// El respaldo más reciente ya preserva este contenido: eliminar
+		// el destino para que la escritura lo reemplace completo, mismo
+		// patrón que Install. RemoveAll es idempotente y el archivo puede
+		// estar sostenido un instante por otro proceso (T12).
+		if err := retryFS(func() error { return os.RemoveAll(dest) }); err != nil {
+			return "", fmt.Errorf("%s: %w", c.Name, err)
+		}
+	}
+	raw, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("%s: serializar el settings fusionado: %w", c.Name, err)
+	}
+	// writeDest es temporal + rename: jamás queda un settings a medio
+	// escribir (idempotente ante reintentos, T12).
+	if err := retryFS(func() error { return writeDest(dest, bytes.NewReader(append(raw, '\n'))) }); err != nil {
+		return "", fmt.Errorf("%s: escribir %s: %w", c.Name, dest, err)
+	}
+	if perr := opts.PruneDest(dest, BackupSourceInstall); perr != nil {
+		opts.warnf("poda de %s: %v", dest, perr)
+	}
+	if opts.MergeHooksReport != nil {
+		opts.MergeHooksReport(añadidos, existentes)
+	}
+	return bk, nil
+}
+
+// plantillaHooks extrae el bloque hooks de la plantilla renderizada
+// (defensivo: una forma inesperada no aporta entradas).
+func plantillaHooks(doc map[string]any) map[string]any {
+	hooks, _ := doc["hooks"].(map[string]any)
+	return hooks
+}
+
+// entradaPresente informa si la lista de entradas de un evento ya
+// declara la entrada de la plantilla: mismo matcher (ausente y vacío
+// equivalen) y una de sus hooks con el comando EXACTO.
+func entradaPresente(lista []any, plantilla map[string]any) bool {
+	wantMatcher, _ := plantilla["matcher"].(string)
+	wantComando := comandoDe(plantilla)
+	for _, e := range lista {
+		em, ok := e.(map[string]any)
+		if !ok {
+			continue
+		}
+		matcher, _ := em["matcher"].(string)
+		if matcher != wantMatcher {
+			continue
+		}
+		hs, _ := em["hooks"].([]any)
+		for _, h := range hs {
+			hm, ok := h.(map[string]any)
+			if !ok {
+				continue
+			}
+			if cmd, _ := hm["command"].(string); cmd == wantComando {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// comandoDe devuelve el comando del primer hook con comando no vacío
+// de una entrada (las de la plantilla traen exactamente uno).
+func comandoDe(entrada map[string]any) string {
+	hs, _ := entrada["hooks"].([]any)
+	for _, h := range hs {
+		hm, ok := h.(map[string]any)
+		if !ok {
+			continue
+		}
+		if cmd, _ := hm["command"].(string); cmd != "" {
+			return cmd
+		}
+	}
+	return ""
+}
+
+// etiquetaMatcher formatea el matcher de una entrada para el informe:
+// "[Bash]" o vacío cuando no declara matcher.
+func etiquetaMatcher(entrada map[string]any) string {
+	if m, ok := entrada["matcher"].(string); ok && m != "" {
+		return "[" + m + "]"
+	}
+	return ""
 }
 
 // fixPerms reaplica filePerm a los archivos ya idénticos en disco.

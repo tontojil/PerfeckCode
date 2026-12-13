@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -422,5 +423,103 @@ func TestVerifyInstalledAvisaHookPythonFaltanteConPython(t *testing.T) {
 	}
 	if !strings.Contains(msg, "borre") || !strings.Contains(msg, "settings.json") || !strings.Contains(msg, "install") {
 		t.Fatalf("el aviso debe explicar la remediación (settings.json es create-only):\n%s", msg)
+	}
+}
+
+// TestVerifyInstalledSeparaFaltantesDeColgantes (T28): el chequeo de
+// settings separa en DOS hallazgos independientes "nuestros hooks
+// faltan" de "el archivo referencia scripts que no existen", de modo
+// que el usuario pueda actuar sobre cada lista por separado.
+func TestVerifyInstalledSeparaFaltantesDeColgantes(t *testing.T) {
+	home := t.TempDir()
+	opts := instalarEn(t, home, "")
+	// Fixture: el settings instalado SIN el hook del guard
+	// (validate-safe-ops.sh) más una entrada extranjera válida y una
+	// colgante, ambas de otra herramienta.
+	raw, err := os.ReadFile(rutaSettings(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	hooks := doc["hooks"].(map[string]any)
+	pre := hooks["PreToolUse"].([]any)
+	var quedan []any
+	for _, e := range pre {
+		em, ok := e.(map[string]any)
+		if !ok {
+			quedan = append(quedan, e)
+			continue
+		}
+		hs, ok := em["hooks"].([]any)
+		if !ok {
+			quedan = append(quedan, e)
+			continue
+		}
+		hm, ok := hs[0].(map[string]any)
+		if !ok {
+			quedan = append(quedan, e)
+			continue
+		}
+		if cmd, _ := hm["command"].(string); strings.Contains(cmd, "validate-safe-ops.sh") {
+			continue // el hook de PerfeckCode que faltará
+		}
+		quedan = append(quedan, e)
+	}
+	otra := filepath.Join(home, "tools", "otra-tool")
+	if err := os.MkdirAll(otra, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(otra, "legacy-check.sh"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	legacy := filepath.ToSlash(filepath.Join(otra, "legacy-check.sh"))
+	gone := filepath.ToSlash(filepath.Join(otra, "gone.sh")) // no existe: colgante
+	quedan = append(quedan,
+		map[string]any{"matcher": "Bash", "hooks": []any{map[string]any{"type": "command", "command": legacy}}},
+		map[string]any{"matcher": "Write", "hooks": []any{map[string]any{"type": "command", "command": gone}}})
+	hooks["PreToolUse"] = quedan
+	fixture, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rutaSettings(home), fixture, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	problems := VerifyInstalled(assets.FS, "v1", opts)
+	var faltanNuestros, colgantes []Problem
+	for _, p := range problems {
+		if p.Warning {
+			t.Fatalf("aviso inesperado en este escenario:\n%s", lista(problems))
+		}
+		switch {
+		case strings.Contains(p.Message, "faltan") && strings.Contains(p.Message, "validate-safe-ops.sh"):
+			faltanNuestros = append(faltanNuestros, p)
+		case strings.Contains(p.Message, gone):
+			colgantes = append(colgantes, p)
+		default:
+			t.Fatalf("hallazgo inesperado:\n%s", p.Message)
+		}
+	}
+	if len(faltanNuestros) != 1 {
+		t.Fatalf("se esperaba 1 hallazgo de hooks de PerfeckCode faltantes; problemas:\n%s", lista(problems))
+	}
+	if len(colgantes) != 1 {
+		t.Fatalf("se esperaba 1 hallazgo de scripts que no existen; problemas:\n%s", lista(problems))
+	}
+	// Las dos listas van separadas: cada hallazgo nombra solo lo suyo.
+	if strings.Contains(faltanNuestros[0].Message, gone) {
+		t.Fatalf("el hallazgo de faltantes no debía nombrar el colgante:\n%s", faltanNuestros[0].Message)
+	}
+	if strings.Contains(colgantes[0].Message, "validate-safe-ops.sh") {
+		t.Fatalf("el hallazgo de colgantes no debía nombrar el hook faltante:\n%s", colgantes[0].Message)
+	}
+	// El script extranjero que SÍ existe no se reporta.
+	for _, p := range problems {
+		if strings.Contains(p.Message, legacy) {
+			t.Fatalf("el script extranjero existente no debía reportarse:\n%s", p.Message)
+		}
 	}
 }

@@ -847,3 +847,126 @@ func TestUsageDocumentsUpgrade(t *testing.T) {
 		}
 	}
 }
+
+// ===== --merge-hooks: fusión de hooks en un settings.json existente =====
+
+// fixtureAppSettingsExtranjero escribe un settings.json preexistente con
+// una entrada extranjera válida y una colgante (otra herramienta), y
+// devuelve la ruta del settings y el comando extranjero.
+func fixtureAppSettingsExtranjero(t *testing.T, home string) (settings, extranjero, colgante string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	legacyDir := filepath.Join(home, "tools", "otra-tool")
+	if err := os.MkdirAll(legacyDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacyDir, "legacy-check.sh"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	extranjero = filepath.ToSlash(filepath.Join(legacyDir, "legacy-check.sh"))
+	colgante = filepath.ToSlash(filepath.Join(legacyDir, "gone.sh"))
+	fixture := fmt.Sprintf(`{
+  "env": {"MIO": "1"},
+  "hooks": {
+    "PreToolUse": [
+      {"matcher": "Bash", "hooks": [{"type": "command", "command": %q}]},
+      {"matcher": "Write", "hooks": [{"type": "command", "command": %q}]}
+    ]
+  }
+}`, extranjero, colgante)
+	settings = filepath.Join(home, ".claude", "settings.json")
+	if err := os.WriteFile(settings, []byte(fixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return settings, extranjero, colgante
+}
+
+// TestUsageDocumentsMergeHooks: la ayuda documenta --merge-hooks.
+func TestUsageDocumentsMergeHooks(t *testing.T) {
+	if !strings.Contains(usage, "--merge-hooks") {
+		t.Fatal("la ayuda debe documentar --merge-hooks")
+	}
+}
+
+// TestInstallMergeHooksPuntaAPunta (T28, e2e del CLI): sin el flag el
+// settings preexistente queda byte a byte idéntico y el install avisa
+// que existe --merge-hooks; con el flag se añaden los 6 hooks sin tocar
+// las entradas extranjeras y lo informa; una segunda corrida dice que no
+// hubo nada por añadir.
+func TestInstallMergeHooksPuntaAPunta(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	antes := pythonProbe
+	pythonProbe = func() (string, error) { return "python3", nil }
+	t.Cleanup(func() { pythonProbe = antes })
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	settings, extranjero, _ := fixtureAppSettingsExtranjero(t, home)
+	run := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := Run(args, &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	leer := func() string {
+		raw, err := os.ReadFile(settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	// 1) Sin flag: intacto byte a byte + aviso que nombra --merge-hooks.
+	contenidoAntes := leer()
+	if code, o, e := run("install", "--version", "v1", "--home", home, "--opencode-dir", oc); code != 0 {
+		t.Fatalf("install sin flag: exit %d\nstdout=%s\nstderr=%s", code, o, e)
+	} else if !strings.Contains(o, "--merge-hooks") {
+		t.Fatalf("el install debía avisar que --merge-hooks cablea los hooks:\n%s", o)
+	}
+	if got := leer(); got != contenidoAntes {
+		t.Fatalf("sin --merge-hooks el settings cambió:\nantes:\n%s\ndespués:\n%s", contenidoAntes, got)
+	}
+	// 2) Con flag: 6 añadidos, las 2 entradas intactas, extranjero vivo.
+	if code, o, e := run("install", "--version", "v1", "--home", home, "--opencode-dir", oc, "--merge-hooks"); code != 0 {
+		t.Fatalf("install --merge-hooks: exit %d\nstdout=%s\nstderr=%s", code, o, e)
+	} else {
+		if n := strings.Count(o, "Añadido:"); n != 6 {
+			t.Fatalf("el informe debía nombrar 6 hooks añadidos, nombró %d:\n%s", n, o)
+		}
+		if !strings.Contains(o, "Intactas: 2") {
+			t.Fatalf("el informe debía decir qué quedó intacto:\n%s", o)
+		}
+	}
+	despues := leer()
+	if !strings.Contains(despues, extranjero) {
+		t.Fatalf("la entrada extranjera debía sobrevivir:\n%s", despues)
+	}
+	if !strings.Contains(despues, "validate-safe-ops.sh") {
+		t.Fatalf("los hooks de PerfeckCode debían añadirse:\n%s", despues)
+	}
+	// Respaldo del settings (solo la familia exacta, no el sidecar del
+	// manifiesto).
+	entradas, err := filepath.Glob(settings + ".backup-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, e := range entradas {
+		sufijo := strings.TrimPrefix(e, settings+".backup-")
+		if formasRespaldo.MatchString(sufijo) {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("se esperaba 1 respaldo del settings: %v", entradas)
+	}
+	// 3) Segunda corrida: idempotente, lo dice y no reescribe.
+	trasUno := despues
+	if code, o, e := run("install", "--version", "v1", "--home", home, "--opencode-dir", oc, "--merge-hooks"); code != 0 {
+		t.Fatalf("segundo install --merge-hooks: exit %d\nstdout=%s\nstderr=%s", code, o, e)
+	} else if !strings.Contains(o, "nada por añadir") || strings.Contains(o, "Añadido:") {
+		t.Fatalf("la segunda corrida debía decir que no añadió nada:\n%s", o)
+	}
+	if got := leer(); got != trasUno {
+		t.Fatal("la segunda corrida no debía reescribir el settings")
+	}
+}

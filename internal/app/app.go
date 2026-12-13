@@ -36,7 +36,7 @@ var upgradeOpts = func() upgrade.Options { return upgrade.Options{} }
 const usage = `perfeckcode - instalador de PerfeckCode (agentes, skills y reglas)
 
 Uso:
-  perfeckcode install [--version v1|v2] [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--antigravity-dir DIR]
+  perfeckcode install [--version v1|v2] [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--antigravity-dir DIR] [--merge-hooks]
   perfeckcode doctor  [--version v1|v2] [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--antigravity-dir DIR] [--installed]
   perfeckcode verify
   perfeckcode uninstall [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--antigravity-dir DIR] [--delete]
@@ -72,6 +72,19 @@ install     Instala el perfil v1 (opencode actual) o v2 (OpenCode 2.0), más
             mcp_servers en forma inline o punteada, se rechaza la fusión
             con un aviso que nombra la tabla (el archivo queda intacto:
             create-only).
+            --merge-hooks (opt-in): cuando settings.json YA existe, añade
+            los 6 hooks de PerfeckCode que falten sin tocar ninguna
+            entrada del usuario — jamás elimina, reordena ni reescribe
+            una entrada existente, incluidas las que apuntan a archivos
+            que no existen — y lo informa (qué se añadió y qué quedó
+            intacto). Respalda el archivo primero con la convención
+            <ruta>.backup-<fecha> y la misma retención, y escribe de
+            forma atómica (temporal + rename). Es idempotente: una
+            segunda corrida no añade nada y lo dice. Un settings.json
+            que no es JSON válido aborta con el error de parseo y no
+            cambia nada. Sin el flag, un settings.json existente queda
+            intacto (create-only) y el install avisa de una línea que la
+            opción existe para cablear los hooks.
 doctor      Verifica el contenido embebido; con --installed compara además
             el home destino contra el embed y revisa los hooks declarados
             en <home>/.claude/settings.json: cada comando debe apuntar a
@@ -365,6 +378,7 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
 	codexDir := fs.String("codex-dir", "", "dir de Codex (defecto: CODEX_HOME o ~/.codex)")
 	agDir := fs.String("antigravity-dir", "", "dir de Antigravity (defecto: ANTIGRAVITY_CONFIG_DIR, el dir legado ~/.gemini/antigravity-cli si ya existe, o ~/.gemini/config)")
+	mergeHooks := fs.Bool("merge-hooks", false, "con settings.json existente: añade los 6 hooks de PerfeckCode que falten sin tocar sus entradas (respalda antes; idempotente)")
 	if ok, code := parseOrHelp(fs, args, stdout, stderr); !ok {
 		return code
 	}
@@ -377,6 +391,10 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	backups, omitidos, err := installer.Install(assets.FS, plan, installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir, ToolVersion: Version, Profile: normalizeVersion(*version), PythonProbe: pythonProbe,
+		MergeHooks: *mergeHooks,
+		MergeHooksReport: func(añadidos []string, existentes int) {
+			informarFusionHooks(stdout, añadidos, existentes)
+		},
 		Warn: func(aviso string) { fmt.Fprintf(stdout, "AVISO: %s\n", aviso) }})
 	if err != nil {
 		// Respaldos creados antes del fallo, luego el error: orden claro.
@@ -405,6 +423,20 @@ func avisoHooksSinPython(stdout io.Writer, omitidos []string) {
 	fmt.Fprintf(stdout, "AVISO: hooks omitidos porque no hay intérprete Python (python3, python o py en PATH): %s.\n"+
 		"Los hooks de shell quedaron cableados. Para habilitar los omitidos después: instale Python, borre ~/.claude/settings.json y vuelva a ejecutar perfeckcode install (settings.json es create-only y nunca se sobrescribe).\n",
 		strings.Join(omitidos, ", "))
+}
+
+// informarFusionHooks imprime exactamente qué añadió --merge-hooks y
+// qué quedó intacto; con nada por añadir, lo dice (idempotencia).
+func informarFusionHooks(stdout io.Writer, añadidos []string, existentes int) {
+	if len(añadidos) == 0 {
+		fmt.Fprintf(stdout, "Fusión de hooks: nada por añadir, los hooks de PerfeckCode ya estaban cableados (idempotente); %d entrada(s) existente(s) intactas.\n", existentes)
+		return
+	}
+	fmt.Fprintln(stdout, "Fusión de hooks en settings.json:")
+	for _, a := range añadidos {
+		fmt.Fprintf(stdout, "  Añadido: %s\n", a)
+	}
+	fmt.Fprintf(stdout, "  Intactas: %d entrada(s) de hooks existentes (no se eliminó, reordenó ni reescribió ninguna).\n", existentes)
 }
 
 func runDoctor(name string, args []string, stdout, stderr io.Writer) int {

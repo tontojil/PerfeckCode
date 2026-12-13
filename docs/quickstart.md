@@ -33,6 +33,18 @@ Toda instalación previa se respalda como `<ruta>.backup-<fecha>` antes de copia
 
 Si un editor, un antivirus o el shell sostiene un archivo justo cuando el install lo reemplaza (típico en Windows), las operaciones que fallan por `ERROR_SHARING_VIOLATION`, `ERROR_LOCK_VIOLATION` o `ERROR_ACCESS_DENIED` (y sus equivalentes POSIX: `EACCES`, `EBUSY`, `EAGAIN`) se **reintentan** hasta **5** veces con espera creciente de 100/250/500/750/1000 ms (~2.6 s en total, constante `RetryDelays` del instalador) antes de fallar. Un fallo permanente (por ejemplo, un permiso que persiste) no se reintenta más allá de ese tope: sale con el mismo mensaje de siempre. Las rutas que el binario sugiere resolver a mano (el lock a borrar, un destino simbólico) van entre comillas, listas para pegar en su shell tal cual.
 
+## Cablear los hooks en un settings.json existente
+
+`settings.json` es create-only: si ya existe (el caso normal en una máquina usada), el install lo deja intacto y avisa de una línea que la opción existe. Para añadir los 6 hooks de PerfeckCode sin tocar nada más:
+
+```bash
+perfeckcode install --merge-hooks
+```
+
+La fusión es opt-in y conservadora: respalda el archivo primero como `settings.json.backup-<fecha>` (misma retención), añade SOLO las entradas de hooks de PerfeckCode que falten — jamás elimina, reordena ni reescribe una entrada existente, incluidas las que apuntan a scripts que no existen —, escribe de forma atómica (temporal + rename) e imprime qué se añadió y qué quedó intacto. Es idempotente: una segunda corrida no añade nada y lo dice. Si el archivo no es JSON válido, aborta con el error de parseo y no cambia nada.
+
+`doctor --installed` distingue las dos listas por separado: "faltan los hooks de PerfeckCode en settings.json" (con la remediación `--merge-hooks`) y "settings.json referencia scripts que NO existen" (colgantes de otra herramienta o borrados), para que pueda actuar sobre cada una de forma independiente.
+
 ## Estado, lock y reanudación
 
 Cada install escribe un **estado** versionado en `<home>/.perfeckcode/state.json` (dentro del home destino: es la raíz común a todas las rutas, un dir `.perfeckcode` propio no lo reclama otra herramienta y aísla el estado con `--home` igual que los destinos). El estado registra los destinos resueltos usados (`home`, `opencode`, `codex`, `antigravity`), la versión de la herramienta, el perfil (`v1`/`v2`), las marcas de tiempo y, por cada ruta escrita, su tipo y la huella **sha256** del contenido grabado. La escritura es atómica (temporal + rename) y corre tras cada componente: si el install se interrumpe, volver a ejecutarlo **reanuda** en vez de empezar de cero; jamás queda un estado a medio escribir.

@@ -548,7 +548,7 @@ func verifySettings(fsys fs.FS, c catalog.Component, dest, home string, opts ins
 	declarados := hookCommands(parsed["hooks"])
 	if len(declarados) == 0 {
 		return []Problem{{
-			Message: "hooks: settings.json existe pero no declara hooks; los hooks instalados no se ejecutan (reinstale para cablearlos desde la plantilla)",
+			Message: "hooks: settings.json existe pero no declara hooks; los hooks instalados no se ejecutan (añádalos con 'perfeckcode install --merge-hooks', que no toca sus entradas)",
 			Warning: true,
 		}}
 	}
@@ -558,7 +558,11 @@ func verifySettings(fsys fs.FS, c catalog.Component, dest, home string, opts ins
 	// de run-hook.cmd (con el intérprete opcional de por medio): se
 	// resuelve contra el dir hooks hermano del despachador, igual que lo
 	// hace el propio run-hook.cmd. Los demás comandos (propios del
-	// usuario) siguen revisando tokens .sh/.py directos.
+	// usuario) siguen revisando tokens .sh/.py directos. T28: los
+	// colgantes se acumulan en UNA lista propia, separada de los hooks
+	// de PerfeckCode faltantes, para que el usuario pueda actuar sobre
+	// cada lista por separado (incluye entradas de otra herramienta).
+	var colgantes []string
 	for event, cmds := range declarados {
 		for _, cmd := range cmds {
 			ruta, despachado := hookRutaDeComando(cmd)
@@ -569,8 +573,7 @@ func verifySettings(fsys fs.FS, c catalog.Component, dest, home string, opts ins
 					continue
 				}
 				if _, err := os.Stat(ruta); err != nil {
-					problems = append(problems, Problem{Message: fmt.Sprintf(
-						"hooks: el comando de %s apunta a un archivo que no existe: %s", event, filepath.ToSlash(ruta))})
+					colgantes = append(colgantes, fmt.Sprintf("%s → %s", event, filepath.ToSlash(ruta)))
 				}
 				continue
 			}
@@ -579,11 +582,15 @@ func verifySettings(fsys fs.FS, c catalog.Component, dest, home string, opts ins
 					continue
 				}
 				if _, err := os.Stat(tok); err != nil {
-					problems = append(problems, Problem{Message: fmt.Sprintf(
-						"hooks: el comando de %s apunta a un archivo que no existe: %s", event, tok)})
+					colgantes = append(colgantes, fmt.Sprintf("%s → %s", event, tok))
 				}
 			}
 		}
+	}
+	if len(colgantes) > 0 {
+		problems = append(problems, Problem{Message: fmt.Sprintf(
+			"hooks: settings.json referencia %d script(s) que NO existen (de otra herramienta o borrados): %s",
+			len(colgantes), strings.Join(colgantes, "; "))})
 	}
 	// (b) wiring contra la plantilla renderizada: todo hook que la
 	// plantilla declara debe seguir cableado (hooks extra del usuario no
@@ -618,6 +625,9 @@ func verifySettings(fsys fs.FS, c catalog.Component, dest, home string, opts ins
 	if err := json.Unmarshal(rendered, &rparsed); err != nil {
 		return append(problems, Problem{Message: fmt.Sprintf("%s: la plantilla no es JSON válido: %v", c.Name, err)})
 	}
+	// T28: los hooks de PerfeckCode faltantes van en UNA lista propia,
+	// separada de los colgantes de arriba, con la remediación exacta.
+	var faltanNuestros []string
 	for event, want := range hookCommands(rparsed["hooks"]) {
 		for _, cmd := range want {
 			if containsString(declarados[event], cmd) {
@@ -625,12 +635,16 @@ func verifySettings(fsys fs.FS, c catalog.Component, dest, home string, opts ins
 			}
 			if nombre := installer.HookScriptName(cmd); python[nombre] {
 				problems = append(problems, Problem{Message: fmt.Sprintf(
-					"hooks: el wiring instalado no tiene %s y ya hay un intérprete Python disponible; para habilitarlo, borre settings.json y vuelva a ejecutar install (settings.json es create-only: nunca se sobrescribe)", nombre), Warning: true})
+					"hooks: el wiring instalado no tiene %s y ya hay un intérprete Python disponible; para habilitarlo, borre settings.json y vuelva a ejecutar install (settings.json es create-only: nunca se sobrescribe), o use 'perfeckcode install --merge-hooks'", nombre), Warning: true})
 				continue
 			}
-			problems = append(problems, Problem{Message: fmt.Sprintf(
-				"hooks: el wiring instalado no coincide con la plantilla renderizada: falta en %s: %s", event, cmd)})
+			faltanNuestros = append(faltanNuestros, fmt.Sprintf("%s → %s", event, cmd))
 		}
+	}
+	if len(faltanNuestros) > 0 {
+		problems = append(problems, Problem{Message: fmt.Sprintf(
+			"hooks: faltan %d hook(s) de PerfeckCode en settings.json (añádalos con 'perfeckcode install --merge-hooks', que no toca sus entradas): %s",
+			len(faltanNuestros), strings.Join(faltanNuestros, "; "))})
 	}
 	return problems
 }
