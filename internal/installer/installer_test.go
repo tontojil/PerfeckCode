@@ -1,6 +1,7 @@
 package installer_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,13 +14,20 @@ import (
 	"github.com/tontojil/perfeckcode/internal/uninstall"
 )
 
+// probeFija devuelve un intérprete constante: hermético, la resolución
+// real de PATH queda para los tests del CLI (que usan el probe por
+// defecto) y para el binario.
+func probeFija(v string) func() (string, error) {
+	return func() (string, error) { return v, nil }
+}
+
 // TestInstallSkipsIdentical verifica la optimización: reinstalar lo
 // idéntico no crea respaldos ni recopia.
 func TestInstallSkipsIdentical(t *testing.T) {
 	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
 	home := t.TempDir()
 	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
-		Now: time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)}
+		Now: time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC), PythonProbe: probeFija("python3")}
 	plan, _ := catalog.Plan("v1")
 	if _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
@@ -40,7 +48,7 @@ func TestInstallIntoTempHome(t *testing.T) {
 	home := t.TempDir()
 	ocDir := filepath.Join(home, ".config", "opencode")
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	opts := installer.Options{Home: home, OpenCodeDir: ocDir, Now: now}
+	opts := installer.Options{Home: home, OpenCodeDir: ocDir, Now: now, PythonProbe: probeFija("python3")}
 
 	plan, err := catalog.Plan("v1")
 	if err != nil {
@@ -56,7 +64,7 @@ func TestInstallIntoTempHome(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(ocDir, "cli.json")); !os.IsNotExist(err) {
 		t.Fatal("V1 no debe instalar cli.json")
 	}
-	// settings.json creado desde la plantilla.
+	// settings.json creado desde la plantilla, ya renderizado.
 	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); err != nil {
 		t.Fatalf("falta settings.json: %v", err)
 	}
@@ -272,17 +280,17 @@ func TestInstallUninstallAntigravitySymmetry(t *testing.T) {
 				t.Fatal(err)
 			}
 			return installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
-				CodexDir: filepath.Join(home, ".codex"), Now: now}, legacy
+				CodexDir: filepath.Join(home, ".codex"), Now: now, PythonProbe: probeFija("python3")}, legacy
 		}},
 		{"flag", func(t *testing.T, home string) (installer.Options, string) {
 			ag := filepath.Join(home, "ag-por-flag")
 			return installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
-				CodexDir: filepath.Join(home, ".codex"), AntigravityDir: ag, Now: now}, ag
+				CodexDir: filepath.Join(home, ".codex"), AntigravityDir: ag, Now: now, PythonProbe: probeFija("python3")}, ag
 		}},
 		{"home explícito gana a la env", func(t *testing.T, home string) (installer.Options, string) {
 			t.Setenv("ANTIGRAVITY_CONFIG_DIR", filepath.Join(home, "ag-por-env"))
 			return installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
-				CodexDir: filepath.Join(home, ".codex"), Now: now}, filepath.Join(home, ".gemini", "config")
+				CodexDir: filepath.Join(home, ".codex"), Now: now, PythonProbe: probeFija("python3")}, filepath.Join(home, ".gemini", "config")
 		}},
 	}
 	for _, tc := range cases {
@@ -316,5 +324,152 @@ func TestInstallUninstallAntigravitySymmetry(t *testing.T) {
 				t.Fatalf("uninstall no debe retirar mcp_config.json de %s: %v", ag, err)
 			}
 		})
+	}
+}
+
+// TestInstallRendersSettingsHooks (T26): el settings.json generado declara
+// los 6 hooks con su evento y matcher reales, la ruta del claude home va
+// con barras forward (bash en Windows la acepta), el intérprete de los
+// hooks Python viene del probe inyectable, ningún placeholder sobrevive y
+// cada ruta referenciada existe en el árbol instalado. Reinstalar dos
+// veces produce el mismo archivo byte a byte (create-only + render
+// determinista).
+func TestInstallRendersSettingsHooks(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
+	home := t.TempDir()
+	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
+		Now: time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC), PythonProbe: probeFija("python3")}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	settings := filepath.Join(home, ".claude", "settings.json")
+	first, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatalf("falta settings.json: %v", err)
+	}
+	// Segunda instalación: mismo archivo byte a byte y sin respaldos.
+	backups, err := installer.Install(assets.FS, plan, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(backups) != 0 {
+		t.Fatalf("reinstalar settings creó respaldos: %v", backups)
+	}
+	second, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(first) != string(second) {
+		t.Fatal("reinstalar no produjo un settings.json byte-idéntico")
+	}
+	// JSON válido.
+	var doc map[string]any
+	if err := json.Unmarshal(first, &doc); err != nil {
+		t.Fatalf("settings.json no es JSON válido: %v", err)
+	}
+	hooks, ok := doc["hooks"].(map[string]any)
+	if !ok {
+		t.Fatalf("settings.json no declara bloque hooks: %s", first)
+	}
+	// Comandos por evento (el orden dentro de cada evento no se pinnnea).
+	comandos := map[string][]string{}
+	matchers := map[string]string{}
+	for event, raw := range hooks {
+		entries, ok := raw.([]any)
+		if !ok {
+			t.Fatalf("hooks.%s no es una lista", event)
+		}
+		for _, e := range entries {
+			em, ok := e.(map[string]any)
+			if !ok {
+				t.Fatalf("hooks.%s: entrada no es objeto", event)
+			}
+			if m, ok := em["matcher"].(string); ok {
+				matchers[event] = m
+			}
+			hs, ok := em["hooks"].([]any)
+			if !ok {
+				t.Fatalf("hooks.%s: sin lista hooks", event)
+			}
+			for _, h := range hs {
+				hm := h.(map[string]any)
+				comandos[event] = append(comandos[event], hm["command"].(string))
+			}
+		}
+	}
+	claudeHome := filepath.ToSlash(filepath.Join(home, ".claude"))
+	want := map[string][][]string{
+		"PreToolUse":       {{"{{CLAUDE}}/hooks/validate-safe-ops.sh"}},
+		"UserPromptSubmit": {{"{{CLAUDE}}/hooks/secret-detect.sh"}},
+		"SessionStart":     {{"{{CLAUDE}}/hooks/check-auto-save-stash.sh"}, {"python3", "{{CLAUDE}}/hooks/handoff-session-start.py"}},
+		"Stop":             {{"{{CLAUDE}}/hooks/handoff-stop.sh"}, {"{{CLAUDE}}/hooks/stop-check-pending.sh"}},
+	}
+	if len(comandos) != len(want) {
+		t.Fatalf("hooks con %d eventos, se esperaban %d: %v", len(comandos), len(want), comandos)
+	}
+	for event, grupos := range want {
+		got := comandos[event]
+		if len(got) != len(grupos) {
+			t.Fatalf("hooks.%s: %d comandos, se esperaban %d: %v", event, len(got), len(grupos), got)
+		}
+		for i, partes := range grupos {
+			cmd := got[i]
+			for _, parte := range partes {
+				exp := strings.ReplaceAll(parte, "{{CLAUDE}}", claudeHome)
+				if !strings.Contains(cmd, exp) {
+					t.Fatalf("hooks.%s[%d] = %q, no contiene %q", event, i, cmd, exp)
+				}
+			}
+		}
+	}
+	if matchers["PreToolUse"] != "Bash" {
+		t.Fatalf("matcher de PreToolUse = %q, se esperaba Bash", matchers["PreToolUse"])
+	}
+	// Rutas con barras forward y sin placeholders sobrevivientes.
+	for event, cmds := range comandos {
+		for _, cmd := range cmds {
+			if strings.Contains(cmd, "{{") {
+				t.Fatalf("hooks.%s: placeholder sin resolver: %q", event, cmd)
+			}
+			if strings.Contains(cmd, "\\") {
+				t.Fatalf("hooks.%s: ruta con backslash (bash en Windows no la acepta): %q", event, cmd)
+			}
+			for _, tok := range strings.Fields(cmd) {
+				if strings.HasSuffix(tok, ".sh") || strings.HasSuffix(tok, ".py") {
+					if _, err := os.Stat(tok); err != nil {
+						t.Fatalf("hooks.%s: la ruta %q no existe: %v", event, tok, err)
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestInstallFailsWithoutPython (T26): si el probe no resuelve
+// {{PERFECKCODE_PYTHON}}, la instalación del componente de settings aborta
+// con error claro en vez de escribir un comando roto.
+func TestInstallFailsWithoutPython(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
+	home := t.TempDir()
+	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
+		Now:         time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC),
+		PythonProbe: func() (string, error) { return "", os.ErrNotExist }}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = installer.Install(assets.FS, plan, opts)
+	if err == nil {
+		t.Fatal("sin python la instalación debió abortar con error")
+	}
+	if !strings.Contains(err.Error(), "PERFECKCODE_PYTHON") {
+		t.Fatalf("el error debe nombrar el placeholder: %v", err)
+	}
+	if _, serr := os.Stat(filepath.Join(home, ".claude", "settings.json")); !os.IsNotExist(serr) {
+		t.Fatal("no debió escribirse settings.json con un comando roto")
 	}
 }

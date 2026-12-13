@@ -5,6 +5,7 @@
 package doctor
 
 import (
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -15,9 +16,12 @@ import (
 	"github.com/tontojil/perfeckcode/internal/installer"
 )
 
-// Problem es un hallazgo del diagnóstico.
+// Problem es un hallazgo del diagnóstico. Warning=true es aviso (no
+// falla el doctor): lo usa la revisión de hooks para señalar un
+// settings.json sin wiring sin declarar roja la instalación.
 type Problem struct {
 	Message string
+	Warning bool
 }
 
 func (p Problem) String() string { return p.Message }
@@ -57,11 +61,11 @@ func countSkills(fsys fs.FS, dir string) (int, error) {
 
 func expect(problems *[]Problem, nombre string, got, want int, err error) {
 	if err != nil {
-		*problems = append(*problems, Problem{fmt.Sprintf("%s: no se pudo leer (%v)", nombre, err)})
+		*problems = append(*problems, Problem{Message: fmt.Sprintf("%s: no se pudo leer (%v)", nombre, err)})
 		return
 	}
 	if got != want {
-		*problems = append(*problems, Problem{fmt.Sprintf("%s: tiene %d, se esperaban %d", nombre, got, want)})
+		*problems = append(*problems, Problem{Message: fmt.Sprintf("%s: tiene %d, se esperaban %d", nombre, got, want)})
 	}
 }
 
@@ -103,13 +107,13 @@ func VerifyEmbed(fsys fs.FS) []Problem {
 		"settings.template.json", "skill-registry.md",
 	} {
 		if _, err := fs.Stat(fsys, clave); err != nil {
-			problems = append(problems, Problem{fmt.Sprintf("falta %s en el embed", clave)})
+			problems = append(problems, Problem{Message: fmt.Sprintf("falta %s en el embed", clave)})
 		}
 	}
 	// Toda fuente del catálogo debe existir en el embed.
 	for _, c := range catalog.All() {
 		if _, err := fs.Stat(fsys, c.Source); err != nil {
-			problems = append(problems, Problem{fmt.Sprintf("componente %s: fuente %s no existe en el embed", c.Name, c.Source)})
+			problems = append(problems, Problem{Message: fmt.Sprintf("componente %s: fuente %s no existe en el embed", c.Name, c.Source)})
 		}
 	}
 	// Gobernanza de skills (patrón skillregistry de gentle-ai): frontmatter
@@ -165,7 +169,7 @@ func verifyAgentDrift(fsys fs.FS) []Problem {
 	base := map[string]string{}
 	entries, err := fs.ReadDir(fsys, "claude/agents")
 	if err != nil {
-		return []Problem{{fmt.Sprintf("claude/agents: no legible (%v)", err)}}
+		return []Problem{{Message: fmt.Sprintf("claude/agents: no legible (%v)", err)}}
 	}
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
@@ -173,7 +177,7 @@ func verifyAgentDrift(fsys fs.FS) []Problem {
 		}
 		raw, err := fs.ReadFile(fsys, "claude/agents/"+e.Name())
 		if err != nil {
-			problems = append(problems, Problem{fmt.Sprintf("claude/agents/%s: no legible", e.Name())})
+			problems = append(problems, Problem{Message: fmt.Sprintf("claude/agents/%s: no legible", e.Name())})
 			continue
 		}
 		base[strings.TrimSuffix(e.Name(), ".md")] = bodyAfterFrontmatter(string(raw))
@@ -190,7 +194,7 @@ func verifyAgentDrift(fsys fs.FS) []Problem {
 	for _, m := range espejos {
 		entries, err := fs.ReadDir(fsys, m.dir)
 		if err != nil {
-			problems = append(problems, Problem{fmt.Sprintf("%s: no legible (%v)", m.dir, err)})
+			problems = append(problems, Problem{Message: fmt.Sprintf("%s: no legible (%v)", m.dir, err)})
 			continue
 		}
 		vistos := map[string]bool{}
@@ -202,21 +206,21 @@ func verifyAgentDrift(fsys fs.FS) []Problem {
 			vistos[name] = true
 			cuerpoBase, enBase := base[name]
 			if !enBase {
-				problems = append(problems, Problem{fmt.Sprintf("%s/%s: extra, no existe en claude/agents (drift en %s)", m.dir, e.Name(), m.lado)})
+				problems = append(problems, Problem{Message: fmt.Sprintf("%s/%s: extra, no existe en claude/agents (drift en %s)", m.dir, e.Name(), m.lado)})
 				continue
 			}
 			raw, err := fs.ReadFile(fsys, m.dir+"/"+e.Name())
 			if err != nil {
-				problems = append(problems, Problem{fmt.Sprintf("%s/%s: no legible", m.dir, e.Name())})
+				problems = append(problems, Problem{Message: fmt.Sprintf("%s/%s: no legible", m.dir, e.Name())})
 				continue
 			}
 			if m.cuerpo(string(raw)) != cuerpoBase {
-				problems = append(problems, Problem{fmt.Sprintf("%s/%s: el cuerpo no coincide con claude/agents/%s.md (drift en %s)", m.dir, e.Name(), name, m.lado)})
+				problems = append(problems, Problem{Message: fmt.Sprintf("%s/%s: el cuerpo no coincide con claude/agents/%s.md (drift en %s)", m.dir, e.Name(), name, m.lado)})
 			}
 		}
 		for name := range base {
 			if !vistos[name] {
-				problems = append(problems, Problem{fmt.Sprintf("%s/%s%s: falta, derivado de claude/agents (drift en %s)", m.dir, name, m.ext, m.lado)})
+				problems = append(problems, Problem{Message: fmt.Sprintf("%s/%s%s: falta, derivado de claude/agents (drift en %s)", m.dir, name, m.ext, m.lado)})
 			}
 		}
 	}
@@ -224,7 +228,7 @@ func verifyAgentDrift(fsys fs.FS) []Problem {
 	// de claude, debe apuntar a su propio agente, no a otro.
 	entries, err = fs.ReadDir(fsys, "opencode/v2/agents")
 	if err != nil {
-		problems = append(problems, Problem{fmt.Sprintf("opencode/v2/agents: no legible (%v)", err)})
+		problems = append(problems, Problem{Message: fmt.Sprintf("opencode/v2/agents: no legible (%v)", err)})
 	} else {
 		for _, e := range entries {
 			if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
@@ -232,7 +236,7 @@ func verifyAgentDrift(fsys fs.FS) []Problem {
 			}
 			raw, err := fs.ReadFile(fsys, "opencode/v2/agents/"+e.Name())
 			if err != nil {
-				problems = append(problems, Problem{fmt.Sprintf("opencode/v2/agents/%s: no legible", e.Name())})
+				problems = append(problems, Problem{Message: fmt.Sprintf("opencode/v2/agents/%s: no legible", e.Name())})
 				continue
 			}
 			name := strings.TrimSuffix(e.Name(), ".md")
@@ -241,7 +245,7 @@ func verifyAgentDrift(fsys fs.FS) []Problem {
 				continue // agente propio V2 (perfeck y similares)
 			}
 			if !strings.Contains(body, "claude/agents/"+name+".md") {
-				problems = append(problems, Problem{fmt.Sprintf("opencode/v2/agents/%s: el apuntador debe referenciar claude/agents/%s.md (drift en opencode v2)", e.Name(), name)})
+				problems = append(problems, Problem{Message: fmt.Sprintf("opencode/v2/agents/%s: el apuntador debe referenciar claude/agents/%s.md (drift en opencode v2)", e.Name(), name)})
 			}
 		}
 	}
@@ -255,7 +259,7 @@ func verifyCodexAgents(fsys fs.FS) []Problem {
 	var problems []Problem
 	entries, err := fs.ReadDir(fsys, "codex/agents")
 	if err != nil {
-		return []Problem{{fmt.Sprintf("codex/agents: no legible (%v)", err)}}
+		return []Problem{{Message: fmt.Sprintf("codex/agents: no legible (%v)", err)}}
 	}
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".toml") {
@@ -263,7 +267,7 @@ func verifyCodexAgents(fsys fs.FS) []Problem {
 		}
 		raw, err := fs.ReadFile(fsys, "codex/agents/"+e.Name())
 		if err != nil {
-			problems = append(problems, Problem{fmt.Sprintf("codex/agents/%s: no legible", e.Name())})
+			problems = append(problems, Problem{Message: fmt.Sprintf("codex/agents/%s: no legible", e.Name())})
 			continue
 		}
 		text := string(raw)
@@ -272,7 +276,7 @@ func verifyCodexAgents(fsys fs.FS) []Problem {
 			!strings.Contains(text, "description = \"") ||
 			!strings.Contains(text, "developer_instructions = '''") ||
 			strings.Count(text, "'''") < 2 {
-			problems = append(problems, Problem{fmt.Sprintf("codex/agents/%s: TOML incompleto (name/description/developer_instructions)", e.Name())})
+			problems = append(problems, Problem{Message: fmt.Sprintf("codex/agents/%s: TOML incompleto (name/description/developer_instructions)", e.Name())})
 		}
 	}
 	return problems
@@ -284,7 +288,7 @@ func verifyAntigravityAgents(fsys fs.FS) []Problem {
 	var problems []Problem
 	entries, err := fs.ReadDir(fsys, "antigravity/agents")
 	if err != nil {
-		return []Problem{{fmt.Sprintf("antigravity/agents: no legible (%v)", err)}}
+		return []Problem{{Message: fmt.Sprintf("antigravity/agents: no legible (%v)", err)}}
 	}
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
@@ -292,15 +296,15 @@ func verifyAntigravityAgents(fsys fs.FS) []Problem {
 		}
 		raw, err := fs.ReadFile(fsys, "antigravity/agents/"+e.Name())
 		if err != nil {
-			problems = append(problems, Problem{fmt.Sprintf("antigravity/agents/%s: no legible", e.Name())})
+			problems = append(problems, Problem{Message: fmt.Sprintf("antigravity/agents/%s: no legible", e.Name())})
 			continue
 		}
 		name, desc := parseFrontmatter(string(raw))
 		if name != strings.TrimSuffix(e.Name(), ".md") {
-			problems = append(problems, Problem{fmt.Sprintf("antigravity/agents/%s: name '%s' no coincide con el archivo", e.Name(), name)})
+			problems = append(problems, Problem{Message: fmt.Sprintf("antigravity/agents/%s: name '%s' no coincide con el archivo", e.Name(), name)})
 		}
 		if len([]rune(desc)) < 10 {
-			problems = append(problems, Problem{fmt.Sprintf("antigravity/agents/%s: description ausente o trivial", e.Name())})
+			problems = append(problems, Problem{Message: fmt.Sprintf("antigravity/agents/%s: description ausente o trivial", e.Name())})
 		}
 	}
 	return problems
@@ -314,7 +318,7 @@ func verifySkills(fsys fs.FS) []Problem {
 	var problems []Problem
 	registry, err := fs.ReadFile(fsys, "skill-registry.md")
 	if err != nil {
-		return []Problem{{"skill-registry.md no legible en el embed"}}
+		return []Problem{{Message: "skill-registry.md no legible en el embed"}}
 	}
 	// Tokens exactos del registro: un Contains por subcadena daría por
 	// registrada a `pdf` si solo existiera `pdf-forms`.
@@ -325,7 +329,7 @@ func verifySkills(fsys fs.FS) []Problem {
 	for _, dir := range []string{"skills", "skills/contrib"} {
 		entries, err := fs.ReadDir(fsys, dir)
 		if err != nil {
-			problems = append(problems, Problem{fmt.Sprintf("%s: no legible (%v)", dir, err)})
+			problems = append(problems, Problem{Message: fmt.Sprintf("%s: no legible (%v)", dir, err)})
 			continue
 		}
 		for _, e := range entries {
@@ -338,13 +342,13 @@ func verifySkills(fsys fs.FS) []Problem {
 			}
 			name, desc := parseFrontmatter(string(raw))
 			if name != e.Name() {
-				problems = append(problems, Problem{fmt.Sprintf("skill %s: name '%s' no coincide con la carpeta", e.Name(), name)})
+				problems = append(problems, Problem{Message: fmt.Sprintf("skill %s: name '%s' no coincide con la carpeta", e.Name(), name)})
 			}
 			if len([]rune(desc)) < 10 {
-				problems = append(problems, Problem{fmt.Sprintf("skill %s: description ausente o trivial", e.Name())})
+				problems = append(problems, Problem{Message: fmt.Sprintf("skill %s: description ausente o trivial", e.Name())})
 			}
 			if !registered[e.Name()] {
-				problems = append(problems, Problem{fmt.Sprintf("skill %s: no registrada en skill-registry.md", e.Name())})
+				problems = append(problems, Problem{Message: fmt.Sprintf("skill %s: no registrada en skill-registry.md", e.Name())})
 			}
 		}
 	}
@@ -408,40 +412,161 @@ func parseFrontmatter(text string) (name, desc string) {
 	return name, strings.TrimSpace(desc)
 }
 
-// VerifyInstalled comprueba que lo instalado coincide en conteo con el embed.
+// VerifyInstalled comprueba que lo instalado coincide con el embed.
+// El árbol de Antigravity se resuelve como install/uninstall (T27):
+// con el dir explícito y la explicitud del home, no solo la env, para
+// no verificar otro árbol cuando hay --home y $ANTIGRAVITY_CONFIG_DIR.
 func VerifyInstalled(fsys fs.FS, version string, opts installer.Options) []Problem {
 	plan, err := catalog.Plan(version)
 	if err != nil {
-		return []Problem{{err.Error()}}
+		return []Problem{{Message: err.Error()}}
 	}
 	home, ocDir, codexDir, err := opts.Resolve()
 	if err != nil {
-		return []Problem{{err.Error()}}
+		return []Problem{{Message: err.Error()}}
 	}
+	agDir := installer.ResolveAntigravityDir(home, opts.AntigravityDir, opts.Home != "")
 	var problems []Problem
 	for _, c := range plan {
+		dest := installer.TargetAbsWith(c, home, ocDir, codexDir, agDir)
 		if c.Kind == catalog.KindSettings {
+			problems = append(problems, verifySettings(fsys, c, dest, home, opts)...) // T26
 			continue
 		}
-		dest := installer.TargetAbs(c, home, ocDir, codexDir)
 		info, err := os.Stat(dest)
 		if err != nil {
-			problems = append(problems, Problem{fmt.Sprintf("%s no instalado: %s", c.Name, dest)})
+			problems = append(problems, Problem{Message: fmt.Sprintf("%s no instalado: %s", c.Name, dest)})
 			continue
 		}
 		if c.Kind == catalog.KindDir && !info.IsDir() {
-			problems = append(problems, Problem{fmt.Sprintf("%s: se esperaba un directorio en %s", c.Name, dest)})
+			problems = append(problems, Problem{Message: fmt.Sprintf("%s: se esperaba un directorio en %s", c.Name, dest)})
 			continue
 		}
 		if c.Kind != catalog.KindDir && info.IsDir() {
-			problems = append(problems, Problem{fmt.Sprintf("%s: se esperaba un archivo en %s", c.Name, dest)})
+			problems = append(problems, Problem{Message: fmt.Sprintf("%s: se esperaba un archivo en %s", c.Name, dest)})
 			continue
 		}
 		// Integridad por contenido (sha256), no solo conteo: detecta
 		// archivos alterados, obsoletos o extra con el mismo conteo.
 		if !installer.ComponentEqual(fsys, c, dest) {
-			problems = append(problems, Problem{fmt.Sprintf("%s: el contenido instalado no coincide con el embed (bytes o archivos extra)", c.Name)})
+			problems = append(problems, Problem{Message: fmt.Sprintf("%s: el contenido instalado no coincide con el embed (bytes o archivos extra)", c.Name)})
 		}
 	}
 	return problems
+}
+
+// verifySettings revisa el settings.json instalado (T26): JSON válido y,
+// si declara hooks, que cada comando apunte a un archivo existente (con
+// la ruta exacta en el hallazgo) y que el wiring coincida con la
+// plantilla RENDERIZADA (nunca la cruda: un install correcto debe
+// verificar verde). Un settings sin hooks es aviso, no fallo: el
+// settings es del usuario (nunca se sobrescribe).
+func verifySettings(fsys fs.FS, c catalog.Component, dest, home string, opts installer.Options) []Problem {
+	if c.Source != "settings.template.json" {
+		// Los otros KindSettings (config.toml, mcp_config.json) son
+		// create-only sin hooks: la revisión JSON/hooks es solo de Claude.
+		return nil
+	}
+	if _, err := os.Stat(dest); err != nil {
+		if os.IsNotExist(err) {
+			return nil // create-only: sin settings.json no hay wiring que revisar
+		}
+		return []Problem{{Message: fmt.Sprintf("%s: no se pudo leer %s: %v", c.Name, dest, err)}}
+	}
+	disk, err := os.ReadFile(dest)
+	if err != nil {
+		return []Problem{{Message: fmt.Sprintf("%s: no se pudo leer %s: %v", c.Name, dest, err)}}
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal(disk, &parsed); err != nil {
+		return []Problem{{Message: fmt.Sprintf("%s no es JSON válido: %v", dest, err)}}
+	}
+	declarados := hookCommands(parsed["hooks"])
+	if len(declarados) == 0 {
+		return []Problem{{
+			Message: "hooks: settings.json existe pero no declara hooks; los hooks instalados no se ejecutan (reinstale para cablearlos desde la plantilla)",
+			Warning: true,
+		}}
+	}
+	var problems []Problem
+	// (a) toda ruta de script referenciada debe existir.
+	for event, cmds := range declarados {
+		for _, cmd := range cmds {
+			for _, tok := range strings.Fields(cmd) {
+				if !strings.HasSuffix(tok, ".sh") && !strings.HasSuffix(tok, ".py") {
+					continue
+				}
+				if _, err := os.Stat(tok); err != nil {
+					problems = append(problems, Problem{Message: fmt.Sprintf(
+						"hooks: el comando de %s apunta a un archivo que no existe: %s", event, tok)})
+				}
+			}
+		}
+	}
+	// (b) wiring contra la plantilla renderizada: todo hook que la
+	// plantilla declara debe seguir cableado (hooks extra del usuario no
+	// molestan; hooks de PerfeckCode quitados sí).
+	rendered, err := installer.RenderSettings(fsys, c, home, opts.ProbePython())
+	if err != nil {
+		return append(problems, Problem{Message: fmt.Sprintf("%s: no se pudo renderizar la plantilla: %v", c.Name, err)})
+	}
+	var rparsed map[string]any
+	if err := json.Unmarshal(rendered, &rparsed); err != nil {
+		return append(problems, Problem{Message: fmt.Sprintf("%s: la plantilla no es JSON válido: %v", c.Name, err)})
+	}
+	for event, want := range hookCommands(rparsed["hooks"]) {
+		for _, cmd := range want {
+			if !containsString(declarados[event], cmd) {
+				problems = append(problems, Problem{Message: fmt.Sprintf(
+					"hooks: el wiring instalado no coincide con la plantilla renderizada: falta en %s: %s", event, cmd)})
+			}
+		}
+	}
+	return problems
+}
+
+// hookCommands extrae evento → comandos de un bloque hooks de settings
+// (evento → [{matcher, hooks: [{type: "command", command: ...}]}]).
+// Defensivo: un bloque con forma inesperada no aporta comandos.
+func hookCommands(raw any) map[string][]string {
+	out := map[string][]string{}
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return out
+	}
+	for event, entries := range m {
+		list, ok := entries.([]any)
+		if !ok {
+			continue
+		}
+		for _, e := range list {
+			em, ok := e.(map[string]any)
+			if !ok {
+				continue
+			}
+			hs, ok := em["hooks"].([]any)
+			if !ok {
+				continue
+			}
+			for _, h := range hs {
+				hm, ok := h.(map[string]any)
+				if !ok {
+					continue
+				}
+				if cmd, ok := hm["command"].(string); ok && cmd != "" {
+					out[event] = append(out[event], cmd)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func containsString(list []string, want string) bool {
+	for _, s := range list {
+		if s == want {
+			return true
+		}
+	}
+	return false
 }

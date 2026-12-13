@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -32,6 +33,34 @@ type Options struct {
 	CodexDir       string
 	AntigravityDir string    // --antigravity-dir; vacío: env, legado o defecto
 	Now            time.Time // inyectable para tests
+
+	// PythonProbe resuelve el intérprete de los hooks Python
+	// ({{PERFECKCODE_PYTHON}} en settings.template.json). Inyectable para
+	// que los tests no dependan del PATH real. nil usa DefaultPythonProbe.
+	PythonProbe func() (string, error)
+}
+
+// DefaultPythonProbe resuelve el intérprete de hooks Python con la
+// precedencia pedida: python3, python, py -3 (el launcher de Windows).
+// Devuelve el comando a escribir en settings.json, no la ruta del
+// binario. Sin ninguno, devuelve error: el llamador aborta el render en
+// vez de escribir un comando roto.
+func DefaultPythonProbe() (string, error) {
+	for _, cand := range []struct{ look, cmd string }{
+		{"python3", "python3"}, {"python", "python"}, {"py", "py -3"},
+	} {
+		if _, err := exec.LookPath(cand.look); err == nil {
+			return cand.cmd, nil
+		}
+	}
+	return "", fmt.Errorf("no se encontró python3, python ni py en PATH")
+}
+
+func (o Options) ProbePython() func() (string, error) {
+	if o.PythonProbe != nil {
+		return o.PythonProbe
+	}
+	return DefaultPythonProbe
 }
 
 // Resolve devuelve Home, OpenCodeDir y CodexDir efectivos.
@@ -232,6 +261,8 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) ([]string, erro
 		switch c.Kind {
 		case catalog.KindDir:
 			err = copyDir(fsys, c.Source, dest)
+		case catalog.KindSettings:
+			err = writeRendered(fsys, c, dest, home, opts.ProbePython())
 		default:
 			err = copyFile(fsys, c.Source, dest)
 		}
@@ -271,6 +302,51 @@ func filePerm(name string) os.FileMode {
 		return 0o755
 	}
 	return 0o644
+}
+
+// writeRendered escribe un componente KindSettings tras renderizar sus
+// placeholders (T26): {{PERFECKCODE_CLAUDE_HOME}} → el claude home real
+// con barras forward (bash en Windows las acepta) y
+// {{PERFECKCODE_PYTHON}} → el intérprete que resuelve el probe. Un
+// placeholder que no se pueda resolver aborta con error claro: nunca se
+// escribe un comando roto en settings.json.
+func writeRendered(fsys fs.FS, c catalog.Component, dest, home string, probe func() (string, error)) error {
+	rendered, err := RenderSettings(fsys, c, home, probe)
+	if err != nil {
+		return err
+	}
+	return writeDest(dest, bytes.NewReader(rendered))
+}
+
+// RenderSettings renderiza la plantilla de un componente KindSettings
+// contra el home destino. La comparten el instalador (escribir) y
+// doctor (comparar lo instalado contra la plantilla RENDERIZADA, nunca
+// la cruda: un install correcto debe verificar verde).
+func RenderSettings(fsys fs.FS, c catalog.Component, home string, probe func() (string, error)) ([]byte, error) {
+	raw, err := fs.ReadFile(fsys, c.Source)
+	if err != nil {
+		return nil, err
+	}
+	claudeHome := filepath.ToSlash(filepath.Join(home, ".claude"))
+	out := bytes.ReplaceAll(raw, []byte("{{PERFECKCODE_CLAUDE_HOME}}"), []byte(claudeHome))
+	if bytes.Contains(out, []byte("{{PERFECKCODE_PYTHON}}")) {
+		if probe == nil {
+			probe = DefaultPythonProbe
+		}
+		py, err := probe()
+		if err != nil {
+			return nil, fmt.Errorf("%s: no se pudo resolver {{PERFECKCODE_PYTHON}}: %w", c.Name, err)
+		}
+		out = bytes.ReplaceAll(out, []byte("{{PERFECKCODE_PYTHON}}"), []byte(py))
+	}
+	if i := bytes.Index(out, []byte("{{")); i >= 0 {
+		fin := bytes.Index(out[i:], []byte("}}"))
+		if fin < 0 {
+			return nil, fmt.Errorf("%s: placeholder sin cerrar en %s", c.Name, c.Source)
+		}
+		return nil, fmt.Errorf("%s: placeholder desconocido %s en %s", c.Name, out[i:i+fin+2], c.Source)
+	}
+	return out, nil
 }
 
 func copyFile(fsys fs.FS, source, dest string) error {

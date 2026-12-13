@@ -1,0 +1,219 @@
+package doctor
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tontojil/perfeckcode/internal/assets"
+	"github.com/tontojil/perfeckcode/internal/catalog"
+	"github.com/tontojil/perfeckcode/internal/installer"
+)
+
+// probeFija devuelve un intérprete constante: hermético, sin depender
+// del PATH real de la máquina que corre el test.
+func probeFija(v string) func() (string, error) {
+	return func() (string, error) { return v, nil }
+}
+
+// instalarEn instala el plan v1 en un home temporal (y agDir si no es
+// vacío) con probe inyectado, y devuelve las opciones equivalentes para
+// VerifyInstalled.
+func instalarEn(t *testing.T, home, agDir string) installer.Options {
+	t.Helper()
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
+	if agDir != "" {
+		t.Setenv("ANTIGRAVITY_CONFIG_DIR", agDir)
+	}
+	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
+		CodexDir: filepath.Join(home, ".codex"), AntigravityDir: agDir,
+		Now: time.Date(2026, 6, 7, 8, 9, 10, 0, time.UTC), PythonProbe: probeFija("python3")}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	return opts
+}
+
+// settings y hooks de interés para los tests.
+func rutaSettings(home string) string { return filepath.Join(home, ".claude", "settings.json") }
+func rutaHook(home, name string) string {
+	return filepath.Join(home, ".claude", "hooks", name)
+}
+
+// TestVerifyInstalledSettingsWiringVerde (T26): tras una instalación
+// correcta, doctor --installed no reporta nada (settings incluido).
+func TestVerifyInstalledSettingsWiringVerde(t *testing.T) {
+	home := t.TempDir()
+	opts := instalarEn(t, home, "")
+	problems := VerifyInstalled(assets.FS, "v1", opts)
+	if len(problems) != 0 {
+		t.Fatalf("doctor --installed debió estar verde; problemas:\n%s", lista(problems))
+	}
+}
+
+// TestVerifyInstalledDetectaHookFaltante (T26): un hook referenciado por
+// settings.json que no existe en disco es un fallo que nombra la ruta.
+func TestVerifyInstalledDetectaHookFaltante(t *testing.T) {
+	home := t.TempDir()
+	opts := instalarEn(t, home, "")
+	faltante := rutaHook(home, "validate-safe-ops.sh")
+	if err := os.Remove(faltante); err != nil {
+		t.Fatal(err)
+	}
+	problems := VerifyInstalled(assets.FS, "v1", opts)
+	// El hallazgo nombra la ruta tal como va en settings.json (barras
+	// forward), que es la que el usuario debe poder verificar.
+	enSettings := filepath.ToSlash(faltante)
+	var conRuta []Problem
+	for _, p := range problems {
+		if !p.Warning && strings.Contains(p.Message, enSettings) {
+			conRuta = append(conRuta, p)
+		}
+	}
+	if len(conRuta) == 0 {
+		t.Fatalf("doctor debió fallar nombrando %s; problemas:\n%s", enSettings, lista(problems))
+	}
+}
+
+// TestVerifyInstalledAvisaSettingsSinHooks (T26): settings.json válido
+// sin bloque hooks produce un aviso (no un fallo): el usuario puede
+// tener su propio settings sin hooks.
+func TestVerifyInstalledAvisaSettingsSinHooks(t *testing.T) {
+	home := t.TempDir()
+	opts := instalarEn(t, home, "")
+	if err := os.WriteFile(rutaSettings(home), []byte("{\"env\":{\"X\":\"1\"}}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	problems := VerifyInstalled(assets.FS, "v1", opts)
+	var avisos, fallos []Problem
+	for _, p := range problems {
+		if p.Warning {
+			avisos = append(avisos, p)
+			continue
+		}
+		if strings.Contains(p.Message, "settings.json") || strings.Contains(p.Message, "hooks") {
+			fallos = append(fallos, p)
+		}
+	}
+	if len(fallos) != 0 {
+		t.Fatalf("settings sin hooks debió ser solo aviso, no fallo:\n%s", lista(fallos))
+	}
+	if len(avisos) != 1 || !strings.Contains(avisos[0].Message, "hooks") {
+		t.Fatalf("se esperaba exactamente un aviso sobre hooks; avisos:\n%s", lista(avisos))
+	}
+}
+
+// TestVerifyInstalledDetectaJSONInvalido (T26): settings.json roto es
+// fallo, no aviso.
+func TestVerifyInstalledDetectaJSONInvalido(t *testing.T) {
+	home := t.TempDir()
+	opts := instalarEn(t, home, "")
+	if err := os.WriteFile(rutaSettings(home), []byte("{ roto"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	problems := VerifyInstalled(assets.FS, "v1", opts)
+	for _, p := range problems {
+		if !p.Warning && strings.Contains(p.Message, "settings.json") && strings.Contains(p.Message, "JSON") {
+			return
+		}
+	}
+	t.Fatalf("doctor debió reportar settings.json inválido; problemas:\n%s", lista(problems))
+}
+
+// TestVerifyInstalledDetectaWiringAlterado (T26): un settings.json que
+// declara hooks pero perdió el comando de un hook instalado se reporta
+// contra la plantilla renderizada (nunca la cruda con placeholders).
+func TestVerifyInstalledDetectaWiringAlterado(t *testing.T) {
+	home := t.TempDir()
+	opts := instalarEn(t, home, "")
+	raw, err := os.ReadFile(rutaSettings(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Cambia el comando del guard a otro hook real: la ruta existe, así
+	// que el único hallazgo posible es el wiring alterado.
+	reemplazo := filepath.ToSlash(rutaHook(home, "secret-detect.sh"))
+	alterado := strings.Replace(string(raw), rutaHookTmpl(home, "validate-safe-ops.sh"), reemplazo, 1)
+	if alterado == string(raw) {
+		t.Fatalf("el reemplazo no encontró el comando del guard en:\n%s", raw)
+	}
+	if err := os.WriteFile(rutaSettings(home), []byte(alterado), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	problems := VerifyInstalled(assets.FS, "v1", opts)
+	for _, p := range problems {
+		if !p.Warning && strings.Contains(p.Message, "validate-safe-ops.sh") {
+			return
+		}
+	}
+	t.Fatalf("doctor debió reportar el wiring alterado (validate-safe-ops.sh); problemas:\n%s", lista(problems))
+}
+
+// rutaHookTmpl reconstruye el comando esperado en el settings instalado:
+// claude home con barras forward + hooks/<nombre>.
+func rutaHookTmpl(home, name string) string {
+	return filepath.ToSlash(filepath.Join(home, ".claude", "hooks", name))
+}
+
+// TestVerifyInstalledResuelveAntigravityComoInstall (T27): doctor resuelve
+// el árbol de Antigravity igual que install/uninstall. Con --antigravity-dir
+// explícito y con --home explícito (que gana a la env), VerifyInstalled
+// verifica el árbol correcto: antes (TargetAbs) miraba el árbol de la env
+// aunque install hubiera instalado en <home>/.gemini/config.
+func TestVerifyInstalledResuelveAntigravityComoInstall(t *testing.T) {
+	cases := []struct {
+		name string
+		// instala con AntigravityDir explícito y verifica con el mismo flag
+		flag bool
+		// instala con home explícito y env apuntando a otro árbol (T7):
+		// install cae en <home>/.gemini/config y doctor debe verificar ahí.
+		homeGanaAEnv bool
+	}{
+		{"flag compartido con install", true, false},
+		{"home explicito gana a la env (T7)", false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			otro := filepath.Join(home, "ag-otro-arbol")
+			var opts installer.Options
+			if tc.homeGanaAEnv {
+				// env apunta a otro árbol; home explícito la ignora.
+				t.Setenv("ANTIGRAVITY_CONFIG_DIR", otro)
+				opts = installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
+					CodexDir: filepath.Join(home, ".codex"),
+					Now:      time.Date(2026, 6, 7, 8, 9, 10, 0, time.UTC), PythonProbe: probeFija("python3")}
+			} else {
+				opts = instalarEn(t, home, otro)
+				// instalarEn setea la env al flag: quítela para que la
+				// resolución dependa solo del flag explícito.
+				t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+			}
+			plan, err := catalog.Plan("v1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := installer.Install(assets.FS, plan, opts); err != nil {
+				t.Fatal(err)
+			}
+			problems := VerifyInstalled(assets.FS, "v1", opts)
+			if len(problems) != 0 {
+				t.Fatalf("doctor debió verificar el árbol que instaló; problemas:\n%s", lista(problems))
+			}
+		})
+	}
+}
+
+func lista(ps []Problem) string {
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = p.Message
+	}
+	return strings.Join(out, "\n")
+}

@@ -147,6 +147,52 @@ func TestUsageDocumentsAntigravityFlag(t *testing.T) {
 	}
 }
 
+// TestUsageDocumentsDoctorAntigravityDir (T27): la línea de doctor/verify
+// documenta --antigravity-dir, igual que install y uninstall.
+func TestUsageDocumentsDoctorAntigravityDir(t *testing.T) {
+	if !strings.Contains(usage, "--antigravity-dir DIR] [--installed]") {
+		t.Fatal("la línea de doctor debe documentar --antigravity-dir antes de --installed")
+	}
+}
+
+// TestDoctorAntigravityDirFlag (T27): doctor acepta --antigravity-dir y
+// verifica el árbol instalado con ese flag (verde), y con --home explícito
+// verifica <home>/.gemini/config aunque la env apunte a otro árbol (cierra
+// la limitación de T7).
+func TestDoctorAntigravityDirFlag(t *testing.T) {
+	run := func(args ...string) (int, string) {
+		var out, errb bytes.Buffer
+		code := Run(args, &out, &errb)
+		return code, out.String() + errb.String()
+	}
+	t.Run("flag compartido con install", func(t *testing.T) {
+		home := t.TempDir()
+		ag := filepath.Join(home, "ag-por-flag")
+		oc := filepath.Join(home, ".config", "opencode")
+		t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+		if code, out := run("install", "--version", "v1", "--home", home, "--opencode-dir", oc, "--antigravity-dir", ag); code != 0 {
+			t.Fatalf("install: exit %d\n%s", code, out)
+		}
+		if code, out := run("doctor", "--version", "v1", "--home", home, "--opencode-dir", oc, "--antigravity-dir", ag, "--installed"); code != 0 {
+			t.Fatalf("doctor con --antigravity-dir: exit %d\n%s", code, out)
+		}
+	})
+	t.Run("home explicito gana a la env (T7)", func(t *testing.T) {
+		home := t.TempDir()
+		otro := filepath.Join(home, "ag-por-env")
+		oc := filepath.Join(home, ".config", "opencode")
+		t.Setenv("ANTIGRAVITY_CONFIG_DIR", otro)
+		if code, out := run("install", "--version", "v1", "--home", home, "--opencode-dir", oc); code != 0 {
+			t.Fatalf("install: exit %d\n%s", code, out)
+		}
+		// doctor sin --antigravity-dir: con --home explícito debe verificar
+		// <home>/.gemini/config (donde instaló), no el árbol de la env.
+		if code, out := run("doctor", "--version", "v1", "--home", home, "--opencode-dir", oc, "--installed"); code != 0 {
+			t.Fatalf("doctor debió verificar el árbol de install: exit %d\n%s", code, out)
+		}
+	})
+}
+
 // TestUninstallAntigravityDirFlag (tabla): --antigravity-dir en
 // uninstall retira del mismo destino que install usó con el mismo flag;
 // y --home explícito gana a la env en ambos comandos.

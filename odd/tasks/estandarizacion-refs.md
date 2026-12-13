@@ -52,6 +52,8 @@ T22 — S2 — `anuncios-pagos`: referencias por plataforma y regla de frescura 
 T23 — S9 — Capa de portabilidad: documento de mapeo acción→herramienta por CLI (`obra/superpowers` references) y skill de ejecución con subagentes (implementador + revisor por tarea).
 T24 — S1 — Ratchets de calidad en CI: presupuesto de tamaño y layout de skills, shell-lint de hooks y verificación de que ningún asset cita rutas inexistentes (S6 automatizado).
 T25 — S1 — Documentación: actualizar `README.md`, `docs/architecture.md`, `docs/comparison-gentle-ai.md` y `docs/references.md` con todo lo integrado y su procedencia.
+T26 — S1 — Wiring de hooks: settings.template.json declara los 6 hooks con la ruta real resuelta por el instalador, doctor verifica que cada comando apunte a un archivo existente y avisa si el settings instalado no tiene hooks.
+T27 — S9 — doctor comparte la resolución de Antigravity con install/uninstall (--antigravity-dir), cerrando la limitación conocida de T7.
 
 ## Log
 
@@ -75,3 +77,6 @@ L9. Evidencia: `catalog.go` codifica el destino de Antigravity como ruta fija `.
 
 L10. Descartado por no ser transferible: servicios y daemons (`tt-a1i/archify` renderer, `microsoft/tgrep` daemon Rust, `iOfficeAI/AionUi` app de escritorio, `moorcheh-ai/memanto` API hospedada, `wshobson/agents` runners Python, `SuperClaude` CLI PyPI, `superpowers` index.js). De estos se toma solo texto, formato o algoritmo.
 L11. Corte de slice: la entrega de esta feature va en slices revisables contra `develop` (PR a `develop`, no a `main`); la medición contra `origin/main` incluye el trabajo ya mergeado de PR #8 y no cuenta como slice de esta feature.
+L12. Evidencia: .gitignore tenía build/ sin anclar (línea 28), por eso el directorio references/build/ de compliance-cl nunca se versionó; se resolvió con una negación puntual y la verificación de rutas citadas queda automatizada en T24.
+L13. Evidencia: los 6 hooks de claude/hooks/ se instalan pero settings.template.json no declaraba bloque hooks, así que nunca se ejecutaban; el wiring y la sustitución de rutas se resuelven en T26.
+L14. Corte de slice: la medición del orquestador contra origin/main incluye el trabajo ya mergeado de PR #8; el corte real de esta feature es contra origin/develop y cada unidad entra como commit propio revisable.

@@ -26,7 +26,7 @@ const usage = `perfeckcode - instalador de PerfeckCode (agentes, skills y reglas
 
 Uso:
   perfeckcode install [--version v1|v2] [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--antigravity-dir DIR]
-  perfeckcode doctor  [--version v1|v2] [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--installed]
+  perfeckcode doctor  [--version v1|v2] [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--antigravity-dir DIR] [--installed]
   perfeckcode verify
   perfeckcode uninstall [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--antigravity-dir DIR] [--delete]
   perfeckcode version
@@ -40,7 +40,12 @@ install     Instala el perfil v1 (opencode actual) o v2 (OpenCode 2.0), más
             Respalda lo existente como .backup-<fecha>; nunca sobrescribe
             ~/.claude/settings.json (lo crea desde la plantilla si falta).
 doctor      Verifica el contenido embebido; con --installed compara además
-            el home destino contra el embed.
+            el home destino contra el embed y revisa los hooks declarados
+            en <home>/.claude/settings.json: cada comando debe apuntar a
+            un archivo existente (fallo si falta la ruta) y un settings
+            sin bloque hooks es aviso, no fallo. Resuelve Antigravity con
+            la misma precedencia que install (--antigravity-dir; --home
+            explícito gana a $ANTIGRAVITY_CONFIG_DIR).
 verify      Alias de doctor; acepta los mismos flags (incluido --installed).
 uninstall   Retira lo instalado a .uninstall-<fecha> (o --delete para borrar),
             resolviendo Antigravity con la misma precedencia que install.
@@ -156,6 +161,7 @@ func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
 	home := fs.String("home", "", "home a verificar con --installed")
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
 	codexDir := fs.String("codex-dir", "", "dir de Codex (defecto: CODEX_HOME o ~/.codex)")
+	agDir := fs.String("antigravity-dir", "", "dir de Antigravity (misma resolución que install: --home explícito, ANTIGRAVITY_CONFIG_DIR, el dir legado si ya existe, o ~/.gemini/config)")
 	installed := fs.Bool("installed", false, "comparar también lo instalado en el home")
 	if ok, code := parseOrHelp(fs, args, stdout, stderr); !ok {
 		return code
@@ -166,10 +172,19 @@ func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
 	problems := doctor.VerifyEmbed(assets.FS)
 	if *installed {
 		problems = append(problems, doctor.VerifyInstalled(assets.FS, normalizeVersion(*version),
-			installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir})...)
+			installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir})...)
 	}
-	if len(problems) > 0 {
-		for _, p := range problems {
+	var fallos []doctor.Problem
+	for _, p := range problems {
+		if p.Warning {
+			// Los avisos no fallan el diagnóstico: informan, no bloquean.
+			fmt.Fprintf(stdout, "AVISO: %s\n", p.Message)
+			continue
+		}
+		fallos = append(fallos, p)
+	}
+	if len(fallos) > 0 {
+		for _, p := range fallos {
 			fmt.Fprintf(stderr, "FALLO: %s\n", p.Message)
 		}
 		return 1
