@@ -1,0 +1,19 @@
+{
+  "rules": [
+    {
+      "path": "**/*.{sh,ps1}",
+      "rule": "En scripts de instalación y desinstalación, verifica que toda operación destructiva (`rm -rf`, `rm`, `mv`, `cp -r`, truncados con `>`) use rutas entre comillas y aborte cuando la ruta destino quede vacía; una variable desnuda como `$1` o `$HOME` sin comillas puede borrar o mover más de lo previsto. Si el script sobrescribe una configuración existente, debe crear una copia de seguridad antes, como hace `install.sh` con `mv \"$2\" \"$BK\"`. Comprueba además la paridad entre la versión de Bash y la de PowerShell: las mismas validaciones, los mismos abortos y el mismo tratamiento de errores.",
+      "merge_system_rule": true
+    },
+    {
+      "path": "**/*.{json,yaml,yml}",
+      "rule": "Verifica que el JSON o YAML sea sintácticamente válido y que no contenga credenciales reales. Los marcadores de posición evidentes se admiten únicamente en archivos de plantilla (`*.template.*`): `settings.template.json` incluye `PEQUE_AQUI_SU_TOKEN` de forma intencional, así que no lo reportes como secreto filtrado. En cualquier otro archivo de configuración, un token, una clave o una URL con credenciales es un hallazgo. En `settings.template.json`, confirma además que `permissions.deny` siga bloqueando `.env`, `secrets/` y `credentials.json`.",
+      "merge_system_rule": true
+    },
+    {
+      "path": "**/*",
+      "rule": "Busca claves, tokens o credenciales reales escritas en código, documentación o ejemplos. En este repositorio los marcadores de posición son intencionales solo dentro de archivos de plantilla; en cualquier otro archivo, un valor con forma de credencial es un hallazgo. Verifica también que los ejemplos de configuración no animen a desactivar las guardas de seguridad que el proyecto ya trae, y que las rutas de los ejemplos no apunten fuera del directorio del usuario.",
+      "merge_system_rule": true
+    }
+  ]
+}
