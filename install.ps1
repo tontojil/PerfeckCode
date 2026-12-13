@@ -11,8 +11,12 @@ if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
     throw "Go no esta en PATH. Instalelo (https://go.dev/dl) o descargue perfeckcode.exe desde Releases y ejecute: perfeckcode install"
 }
 
-$Bin = Join-Path $env:TEMP ("perfeckcode-" + [guid]::NewGuid().ToString("N") + ".exe")
+# Binario temporal bajo el repo (no en %TEMP%): AppLocker/antivirus suelen
+# bloquear ejecuciones desde directorios de usuario. La carpeta se borra al salir.
+$BinDir = Join-Path $Repo (".perfeckcode-bin-" + [guid]::NewGuid().ToString("N"))
+$Bin = Join-Path $BinDir "perfeckcode.exe"
 try {
+    New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
     Push-Location -LiteralPath $Repo
     try { & go build -o $Bin ./cmd/perfeckcode } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { throw "go build fallo (codigo $LASTEXITCODE)" }
@@ -20,8 +24,8 @@ try {
     if ($HomeDir) { & $Bin install --version $Ver --home $HomeDir } else { & $Bin install --version $Ver }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {
-    if (Test-Path -LiteralPath $Bin) {
-        try { Remove-Item -LiteralPath $Bin -Force -ErrorAction Stop }
-        catch { Write-Warning "No se pudo eliminar el ejecutable temporal $Bin : $($_.Exception.Message)" }
+    if (Test-Path -LiteralPath $BinDir) {
+        try { Remove-Item -LiteralPath $BinDir -Recurse -Force -ErrorAction Stop }
+        catch { Write-Warning "No se pudo eliminar el temporal $BinDir : $($_.Exception.Message)" }
     }
 }

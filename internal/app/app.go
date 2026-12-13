@@ -6,6 +6,7 @@
 package app
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -79,6 +80,9 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 	home := fs.String("home", "", "home destino (defecto: home del usuario)")
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
 		return 1
 	}
 	plan, err := catalog.Plan(normalizeVersion(*version))
@@ -105,6 +109,9 @@ func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
 	installed := fs.Bool("installed", false, "comparar también lo instalado en el home")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
 		return 1
 	}
 	problems := doctor.VerifyEmbed(assets.FS)
@@ -128,6 +135,9 @@ func runUninstall(args []string, stdout, stderr io.Writer) int {
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
 	del := fs.Bool("delete", false, "eliminar en vez de mover a .uninstall-<fecha>")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
 		return 1
 	}
 	removed, err := uninstall.Run(uninstall.Options{

@@ -3,7 +3,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 
 	"github.com/tontojil/perfeckcode/internal/app"
@@ -14,8 +13,8 @@ var version = "dev"
 
 func main() {
 	app.Version = version
+	// app.Run ya reporta el detalle en stderr; aquí solo se propaga el código.
 	if code := app.Run(os.Args[1:], os.Stdout, os.Stderr); code != 0 {
-		fmt.Fprintln(os.Stderr, "perfeckcode terminó con error (código", code, ")")
 		os.Exit(code)
 	}
 }

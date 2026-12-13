@@ -8,8 +8,11 @@ $script:Fallos = 0
 
 # Este script vive en internal/assets/claude/scripts/: el repo es 4 niveles arriba.
 # $PSScriptRoot siempre está definido en un .ps1 (PS 3.0+): sin rama else muerta.
-$Repo = $PSScriptRoot
-$Repo = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $Repo)))
+$Repo = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
+if (-not $Repo -or -not (Test-Path -LiteralPath (Join-Path $Repo "internal\assets"))) {
+    Write-Host "FALLO: no se pudo resolver la raiz del repositorio."
+    exit 1
+}
 
 function Anotar-Fallo($Mensaje) {
     Write-Host "FALLO: $Mensaje"

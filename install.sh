@@ -27,7 +27,7 @@ fi
 
 # El binario temporal va bajo el repo, no en $TMPDIR: /tmp suele montarse
 # con noexec y la ejecución posterior fallaría sin mensaje claro.
-BIN_DIR="$(mktemp -d "$REPO/.perfeckcode-bin.XXXXXX")"
+BIN_DIR="$(mktemp -d "$REPO/.perfeckcode-bin.XXXXXX" 2>/dev/null || mktemp -d "${TMPDIR:-/tmp}/perfeckcode-bin.XXXXXX")"
 BIN="$BIN_DIR/perfeckcode"
 trap 'rm -rf "$BIN_DIR"' EXIT
 (cd "$REPO" && go build -o "$BIN" ./cmd/perfeckcode)
