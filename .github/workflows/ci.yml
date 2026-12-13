@@ -30,6 +30,8 @@ jobs:
         run: go vet ./...
       - name: Go test
         run: go test ./...
+      - name: Test hooks (bash)
+        run: bash .github/scripts/test-hooks.sh
       - name: Build
         run: go build ./cmd/perfeckcode
       - name: Smoke install (home temporal)

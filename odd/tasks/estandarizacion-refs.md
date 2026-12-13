@@ -74,3 +74,4 @@ L8. Evidencia: `claude/hooks/validate-safe-ops.sh` falla abierto cuando falta `j
 L9. Evidencia: `catalog.go` codifica el destino de Antigravity como ruta fija `.gemini/config` sin `ANTIGRAVITY_CONFIG_DIR` ni migración del directorio legado (T7).
 
 L10. Descartado por no ser transferible: servicios y daemons (`tt-a1i/archify` renderer, `microsoft/tgrep` daemon Rust, `iOfficeAI/AionUi` app de escritorio, `moorcheh-ai/memanto` API hospedada, `wshobson/agents` runners Python, `SuperClaude` CLI PyPI, `superpowers` index.js). De estos se toma solo texto, formato o algoritmo.
+L11. Corte de slice: la entrega de esta feature va en slices revisables contra `develop` (PR a `develop`, no a `main`); la medición contra `origin/main` incluye el trabajo ya mergeado de PR #8 y no cuenta como slice de esta feature.
