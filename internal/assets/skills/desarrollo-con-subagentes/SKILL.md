@@ -102,6 +102,11 @@ propio recuerdo.
 La auto-revision del implementador nunca reemplaza la revision por tarea: se
 exigen las dos.
 
+La revision es de ojos frescos: el revisor ve solo lo escrito (brief, diff,
+libro mayor), nunca la conversacion que produjo el plan; ve
+[references/revision-a-ojos-frescos.md](references/revision-a-ojos-frescos.md).
+Una revision es retroalimentacion, no prueba.
+
 ## Reglas del bucle de arreglo
 
 - Una ronda = un despacho de arreglo + una re-revision acotada al arreglo.

@@ -48,7 +48,7 @@ Resuelva inline lo chico y entendido. Delegue cuando haya ≥2 unidades independ
 
 ## Skills
 
-Las skills viven en `~/.codex/skills/<nombre>/SKILL.md` (102 base + 24 contrib). Cuando la tarea calce con una skill, lea su `SKILL.md` completo antes de actuar y siga sus criterios. Referencia rápida:
+Las skills viven en `~/.codex/skills/<nombre>/SKILL.md` (107 base + 24 contrib). Cuando la tarea calce con una skill, lea su `SKILL.md` completo antes de actuar y siga sus criterios. Referencia rápida:
 
 - Académico e informes: `inacap`, `docx`, `pptx`, `xlsx`, `pandoc`, `dataviz`
 - Verificación y testing: `verificacion-final`, `depuracion-sistematica`, `test-driven-development`, `vitest`

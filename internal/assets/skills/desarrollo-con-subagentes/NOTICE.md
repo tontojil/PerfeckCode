@@ -1,7 +1,7 @@
 # Aviso de atribucion (NOTICE)
 
 `desarrollo-con-subagentes` es contenido original de PerfeckCode adaptado de
-terceros licenciados MIT.
+terceros licenciados MIT y Apache-2.0.
 
 ## Origen: obra/superpowers (MIT)
 
@@ -27,3 +27,15 @@ terceros licenciados MIT.
   `references/bucle-correccion.md`. No se conservan fragmentos sin traducir.
 
 Distribuido bajo licencia [MIT](LICENSE).
+
+## Origen del metodo: google/elephant-goldfish-model (Apache-2.0)
+
+- Repositorio: https://github.com/google/elephant-goldfish-model
+- Licencia: Apache-2.0
+- Aporte: el metodo de revision de ojos frescos (un revisor que ve solo el
+  plan escrito y nunca la conversacion que lo produjo), materializado en
+  `references/revision-a-ojos-frescos.md` y en la regla de ojos frescos del
+  `SKILL.md`.
+- Fecha de consulta: 2026-12-13
+- Adaptacion: se adapto el metodo, no la prosa; ningun texto se copio del
+  proyecto original.

@@ -45,9 +45,17 @@ materializadas en `internal/assets/skills/simplify-codebase/SKILL.md`
 fronteras de confianza, la prevención de pérdida de datos, la seguridad y la
 accesibilidad). Todos los requisitos de verificación existentes se mantienen:
 la skill exige trazado de contratos y verificación antes de cualquier corte.
-Nota de atribución: el `NOTICE.md` de esa skill registra como origen
-`tt-a1i/archify` (MIT), no Ponytail; no existe en este árbol ninguna regla
-standalone del ladder de Ponytail, y el prompt original no se copió literal.
+Además, la escalera vive en este árbol como contenido propio:
+`internal/assets/skills/minimalismo/` y
+`internal/assets/claude/rules/common/minimalismo.md`, más las secciones
+"Minimalismo: la escalera antes de escribir" añadidas al final de
+`internal/assets/codex/AGENTS.md`, `internal/assets/opencode/v1/AGENTS.md`,
+`internal/assets/opencode/v2/AGENTS.md` y
+`internal/assets/antigravity/rules/perfeckcode-core.md`.
+Nota de atribución: el `NOTICE.md` de `simplify-codebase` registra como origen
+`tt-a1i/archify` (MIT), y el `NOTICE.md` de `minimalismo` registra
+`DietrichGebert/ponytail` (MIT) como origen de la escalera. No se copió literal
+el prompt original y se adaptó la escalera, no su plugin ni su runtime.
 
 **Qué no se hizo.** No se instaló su plugin; nada de su runtime está en la
 máquina del usuario. Las cifras de su benchmark no se replicaron aquí.
@@ -70,12 +78,18 @@ que solo tiene sentido para el agente que lo escribió: el revisor que no vio la
 conversación no puede heredar sus presupuestos implícitos (razonamiento de
 diseño del proyecto; no verificado en este repositorio).
 
-**Qué tomó PerfeckCode.** El paso de revisión con ojos frescos ya está
-materializado en `internal/assets/skills/desarrollo-con-subagentes/SKILL.md`:
-el revisor de tarea recibe solo el diff escrito en un archivo y nunca el
-historial de la sesión que lo produjo (ciclo por tarea, pasos 2 y 4).
-Nota de atribución: el `NOTICE.md` de esa skill registra como origen
-`obra/superpowers` (MIT); no se vendió ningún código de elephant-goldfish.
+**Qué tomó PerfeckCode.** El paso de revisión con ojos frescos está
+materializado en `internal/assets/skills/desarrollo-con-subagentes/`: el
+`SKILL.md` exige que el revisor vea solo lo escrito — nunca la conversación
+que produjo el plan — con su límite declarado (una revisión es
+retroalimentación, no prueba), y el método está desarrollado en
+`references/revision-a-ojos-frescos.md`. Además, el revisor de tarea recibe
+solo el diff escrito en un archivo y nunca el historial de la sesión que lo
+produjo (ciclo por tarea, pasos 2 y 4).
+Nota de atribución: el `NOTICE.md` de esa skill registra `obra/superpowers`
+(MIT) como origen del ciclo y `google/elephant-goldfish-model` (Apache-2.0)
+como origen del método de ojos frescos; no se copió texto de
+elephant-goldfish, se adaptó el método.
 
 **Qué no se hizo.** No se vendió en este repositorio. Cada CLI lo instala desde
 su propio marketplace de plugins, fuera del alcance de este instalador.
@@ -151,6 +165,6 @@ proyectos evaluados:
 | Proyecto | Licencia | Qué tomamos | Qué no tomamos | Riesgo que rechazamos |
 |---|---|---|---|---|
 | Ponytail | MIT | La escalera de solución mínima y su lista de preservación, como contenido propio en `simplify-codebase` | Su plugin y su runtime | Adoptar sus cifras (−53 %, −41 %, −26 %, −45 %) como si estuvieran verificadas aquí |
-| Elephant-Goldfish | Apache-2.0 | El paso de revisión con ojos frescos, ya materializado en `desarrollo-con-subagentes` | Vendió e instalación automática del plugin | Código de marketplace que este instalador no audita |
+| Elephant-Goldfish | Apache-2.0 | El método de revisión con ojos frescos, materializado en `desarrollo-con-subagentes` | Vendió e instalación automática del plugin | Código de marketplace que este instalador no audita |
 | Caveman (skill) | Apache-2.0 | Nada: solapa `humanizer` y `avoid-ai-writing` | La skill como instrucción por defecto | Subir el costo total en tareas cortas (≈ 1 160 tokens fijos, su documentación) |
 | Caveman (proxy) | Apache-2.0 | Nada | Toda su ejecución local | Runtime que intercepta tráfico, ve claves y prompts, y envía telemetría por defecto |
