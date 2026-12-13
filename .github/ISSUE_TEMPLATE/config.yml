@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Guía de contribución
+    url: https://github.com/tontojil/PerfeckCode/blob/develop/CONTRIBUTING.md
+    about: Flujo main (producción) / develop (desarrollo), verificación y dónde va cada cosa
+  - name: Arquitectura
+    url: https://github.com/tontojil/PerfeckCode/blob/develop/docs/architecture.md
+    about: Cómo se organiza el binario y los assets embebidos

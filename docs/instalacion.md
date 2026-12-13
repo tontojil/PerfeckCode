@@ -1,0 +1,133 @@
+# Instalación de PerfeckCode
+
+Instalación de un clic del binario `perfeckcode` desde los releases publicados en
+[github.com/tontojil/PerfeckCode/releases](https://github.com/tontojil/PerfeckCode/releases)
+(published por `.github/workflows/release.yml` en cada tag `v*`). **No requiere Go**:
+el binario ya viene compilado para su sistema operativo y arquitectura.
+
+> **Estado del release (honesto):** todavía no hay ningún release publicado
+> (ningún tag `v*`). Hasta el primero, la vía de descarga no tiene artefactos
+> reales y solo está ejercitada por las pruebas dry-run de
+> `scripts/test-installers.sh`; para instalar, use `--from-source` o compile el
+> binario con Go. Los artefactos de release se verifican por SHA-256 contra
+> `checksums.txt` (detecta descargas corruptas) y llevan además una **attestation
+> de build provenance** (estándar SLSA, firmada por GitHub vía OIDC desde el
+> propio `release.yml`; sin clave privada ni secreto que rotar) que prueba qué
+> workflow, commit y repositorio produjeron el archivo. Se verifica con:
+>
+> ```bash
+> gh attestation verify <archivo> --repo tontojil/PerfeckCode
+> ```
+>
+> Checksum y attestation no responden la misma pregunta: el checksum confirma
+> integridad, la attestation confirma procedencia. Si el paso de attestation
+> falla, los artefactos del release se publican igual, pero el job del workflow
+> **falla en rojo** y la provenance ausente queda visible; un `gh attestation
+> verify` que falla puede significar que la attestation no se produjo o que el
+> archivo no salió de este repositorio — la diferencia se ve comprobando si la
+> corrida del workflow de release estuvo verde.
+
+## Qué verifica y qué instala cada vía
+
+| | macOS / Linux (`install.sh`) | Windows (`install.ps1`) |
+|---|---|---|
+| Detecta | SO (`linux`, `darwin`) y arquitectura (`x86_64/amd64`, `aarch64/arm64`) | `AMD64`, `ARM64` (incluye PowerShell de 32 bits sobre Windows de 64) |
+| Descarga | `perfeckcode_<os>_<arch>.tar.gz` + `checksums.txt` del release | `perfeckcode_windows_<arch>.zip` + `checksums.txt` del release |
+| Verifica | SHA-256 del asset contra `checksums.txt`, **antes de extraer**; si no coincide, aborta mostrando el hash esperado y el obtenido | igual |
+| Extrae | solo el binario (el archive también trae `README.md` y `LICENSE`) | solo `perfeckcode.exe` |
+| Destino | `$PERFECKCODE_BIN_DIR` o `~/.local/bin` (lo crea si no existe, `chmod 0755`) | `%LOCALAPPDATA%\PerfeckCode\bin` o `-BinDir` (directorio del usuario) |
+| PATH | solo avisa y muestra la línea exacta si el destino no está en `PATH` | solo avisa; actualiza el PATH de usuario únicamente con `-AddToPath` |
+| Después | ejecuta `perfeckcode install --version v1` (o `v2` con `--v2`/`-V2`) | igual |
+| Privilegios | rechaza correr como root salvo `--allow-root`; nunca usa `sudo` ni `eval` | nunca pide elevación ni escribe rutas de administrador |
+
+Ambos instaladores son seguros por pipe/descarga: no leen stdin, no ejecutan texto
+descargado y todo lo descargado va a un directorio temporal que se borra al salir.
+
+## 1. macOS / Linux — una línea
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/tontojil/PerfeckCode/main/install.sh | bash
+```
+
+Opciones: `--version vX.Y.Z` (release concreto, por defecto el último publicado),
+`--bin-dir DIR`, `--v2`, `--home DIR`, `--dry-run`, `--allow-root`, `--from-source`.
+Si el directorio elegido no está en su `PATH`, el instalador imprime la línea exacta:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+## 2. Windows — PowerShell
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tontojil/PerfeckCode/main/install.ps1))) -AddToPath
+```
+
+O descargue `install.ps1` y ejecútelo:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 [-Version vX.Y.Z] [-BinDir DIR] [-V2] [-HomeDir DIR] [-AddToPath] [-DryRun]
+```
+
+Nota: `-Version` ya no elige el perfil de instalación (V1/V2) sino la versión del
+release (`vX.Y.Z`); el perfil se elige con `-V2` (los valores viejos `V1`/`V2`
+siguen aceptándose con un aviso).
+
+## 3. Homebrew (pendiente)
+
+> **Sin fórmula publicada.** La plantilla de la fórmula vive en
+> `packaging/homebrew/perfeckcode.rb` (procedimiento de relleno y de tap en su
+> `packaging/homebrew/README.md`), pero no existe todavía un tap publicado:
+> `brew install <tap>/perfeckcode` no funciona hoy. Use las vías 1 o 2, o la
+> instalación manual desde Releases.
+
+## Dry-run
+
+`bash install.sh --dry-run` / `install.ps1 -DryRun` muestran qué release resolvería,
+qué asset descargaría, de qué URL, dónde lo instalaría y qué comando ejecutaría
+después — sin descargar ni escribir nada. Útil para revisar antes de instalar.
+
+## Qué hace `perfeckcode install` después
+
+El binario instalado ejecuta `perfeckcode install --version v1|v2`, que copia
+skills/agentes/hooks/configuraciones a los cuatro clientes con respaldo
+`.backup-<fecha>` antes de cada reemplazo y **nunca sobrescribe `settings.json`**
+(ese archivo solo se crea si no existe). Vea `docs/quickstart.md` para los perfiles.
+
+### Si su `settings.json` ya existe: `--merge-hooks`
+
+`settings.json` es create-only: en una máquina usada, `perfeckcode install` lo
+deja intacto con un aviso de una línea. Para añadir los 6 hooks de PerfeckCode sin
+tocar nada más, ejecute de nuevo el install con `--merge-hooks`: fusión opt-in,
+con respaldo previo del archivo y añadiendo solo las entradas que falten.
+Detalle completo en la sección «Cablear los hooks en un settings.json existente»
+de `docs/quickstart.md`.
+
+## Desinstalar
+
+1. Retirar la configuración de los clientes (respaldos reversibles en
+   `.uninstall-<fecha>`): `perfeckcode uninstall`
+2. Borrar el binario:
+   - macOS/Linux: `rm "$HOME/.local/bin/perfeckcode"`
+   - Windows: `Remove-Item "$env:LOCALAPPDATA\PerfeckCode\bin\perfeckcode.exe"`
+     (y, si usó `-AddToPath`, quite esa entrada del PATH de usuario).
+
+## Fallback: `--from-source` / `-FromSource`
+
+`bash install.sh --from-source` / `install.ps1 -FromSource` compilan el binario con
+Go desde un checkout del repositorio y delegan en `perfeckcode install`. Diferencias
+respecto del modo de release:
+
+- **Requiere Go en PATH** y un checkout del repo (por pipe no funciona: no hay
+  script en disco).
+- **No hay verificación de checksum**: no se descarga nada; el binario se compila
+  localmente. Las garantías de integridad son las del código fuente del checkout.
+- Conserva `--v2`/`-V2` y `--home`/`-HomeDir`, y las mismas garantías del
+  instalador Go (respaldos `.backup-*`, `settings.json` create-only).
+
+## Hooks de prueba
+
+`scripts/test-installers.sh` ejercita la resolución de plataforma y destino de
+`install.sh` con `--dry-run` (no descarga ni instala nada). Las variables
+`PERFECKCODE_OS` y `PERFECKCODE_ARCH` sobrescriben la detección de plataforma solo
+para las pruebas; el destino de pruebas se fija con `PERFECKCODE_BIN_DIR`.

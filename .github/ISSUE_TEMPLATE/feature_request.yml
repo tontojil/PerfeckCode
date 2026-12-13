@@ -1,0 +1,35 @@
+name: Solicitud de mejora
+description: Proponga una mejora para PerfeckCode (binario, perfiles, skills, gobernanza)
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Problema que resuelve
+      description: Qué hoy es doloroso o imposible, sin proponer todavía la solución.
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Propuesta
+      description: Cómo lo imagina. Si toca agentes/skills, nombre el perfil y la ruta (internal/assets/...).
+    validations:
+      required: true
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas consideradas
+    validations:
+      required: false
+  - type: dropdown
+    id: rama
+    attributes:
+      label: ¿A qué rama iría?
+      description: Las features van a develop; main es producción final (ver docs/FLUJO-TRABAJO.md).
+      options:
+        - develop (desarrollo)
+        - main (solo releases)
+    validations:
+      required: true

@@ -1,0 +1,39 @@
+{
+  // Config de proyecto PerfeckCode para opencode (V1).
+  // Solo suma sobre tu config global instalada: instrucciones de este repo,
+  // MCP context7 y permisos de shell rápidos/seguros para Go+bun.
+  // Tu config global (agentes, skills, MCPs apagados) sigue mandando en el resto.
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "AGENTS.md",
+    "docs/FLUJO-TRABAJO.md",
+    "docs/architecture.md"
+  ],
+  "mcp": {
+    "context7": {
+      "type": "remote",
+      "url": "https://mcp.context7.com/mcp",
+      "enabled": true
+    }
+  },
+  "permission": {
+    "bash": {
+      "git status": "allow",
+      "git diff*": "allow",
+      "git log*": "allow",
+      "git branch*": "allow",
+      "go test*": "allow",
+      "go vet*": "allow",
+      "go build*": "allow",
+      "go fmt*": "allow",
+      "gofmt *": "allow",
+      "bun test*": "allow",
+      "node --check*": "allow",
+      "rg *": "allow",
+      "git push*": "ask",
+      "npm install*": "ask",
+      "rm -rf *": "deny",
+      "sudo *": "deny"
+    }
+  }
+}

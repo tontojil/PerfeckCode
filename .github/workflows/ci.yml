@@ -1,0 +1,97 @@
+# CI del binario Go de PerfeckCode: vet, tests, build y tests bun de V2.
+# Las PR de feature van a develop; main es producción final (ver docs/FLUJO-TRABAJO.md).
+# Complementa a ci-verify.yml (sintaxis y reglas, sin IA).
+name: ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go (vet, test, build) [${{ matrix.os }}]
+    # Matriz de los 3 SO que el instalador soporta: el binario debe compilar,
+    # pasar los tests, ejecutar los hooks y aprobar doctor en cada uno.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      # Shell explícito en cada paso: en windows-latest el default de `run:` es
+      # PowerShell y ninguna de estas líneas bash funcionaría ahí.
+      - name: Gofmt (formato Go)
+        shell: bash
+        run: |
+          files="$(gofmt -l cmd internal)"
+          test -z "$files" || { echo "Archivos sin formatear (corregir con gofmt -w):"; echo "$files"; exit 1; }
+      - name: Go vet
+        shell: bash
+        run: go vet ./...
+      - name: Go test
+        shell: bash
+        run: go test ./...
+      - name: Test hooks (bash)
+        shell: bash
+        run: bash .github/scripts/test-hooks.sh
+      - name: Build
+        shell: bash
+        run: go build ./cmd/perfeckcode
+      # Doctor del binario recién construido en el SO nativo: verifica el
+      # contrato de assets embebidos (exit 0) en los 3 runners.
+      - name: Doctor (assets embebidos)
+        shell: bash
+        run: |
+          EXE="$(go env GOEXE)"
+          BIN="$(mktemp -d)/perfeckcode$EXE"
+          go build -o "$BIN" ./cmd/perfeckcode
+          "$BIN" doctor
+          echo "doctor OK ($BIN)"
+      - name: Smoke install (home temporal)
+        shell: bash
+        run: |
+          # GOEXE es ".exe" solo en Windows: el nombre del binario es
+          # ejecutable en los 3 runners con la misma línea.
+          EXE="$(go env GOEXE)"
+          BIN="$(mktemp -d)/perfeckcode$EXE"
+          go build -o "$BIN" ./cmd/perfeckcode
+          HOME_TMP="$(mktemp -d)"
+          "$BIN" install --version v1 --home "$HOME_TMP" >/dev/null
+          "$BIN" verify --installed --home "$HOME_TMP" >/dev/null
+          echo "smoke OK"
+
+  bun-v2:
+    name: Bun (tests del perfil V2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - name: Cache de bun
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ hashFiles('internal/assets/opencode/v2/bun.lock') }}
+          restore-keys: bun-
+      - name: Bun install
+        working-directory: internal/assets/opencode/v2
+        run: bun install --frozen-lockfile
+      - name: Bun test V2
+        working-directory: internal/assets/opencode/v2
+        run: bun test tests

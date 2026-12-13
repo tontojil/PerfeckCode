@@ -1,0 +1,53 @@
+# Release del binario perfeckcode (mismo patrón que gentle-ai: GoReleaser).
+# Uso: goreleaser release --clean   (tras merge develop -> main con tag v*)
+version: 2
+
+project_name: perfeckcode
+
+builds:
+  - id: perfeckcode
+    main: ./cmd/perfeckcode
+    binary: perfeckcode
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - windows
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+
+archives:
+  # Contrato de artefactos que consumen install.sh / install.ps1 / la fórmula
+  # Homebrew (packaging/homebrew/): por cada combinación windows/linux/darwin ×
+  # amd64/arm64, exactamente `perfeckcode_<os>_<arch>.tar.gz` (`.zip` en
+  # Windows) con el binario en la raíz del archivo y `checksums.txt` global.
+  # Cambiar este patrón rompe los instaladores y la fórmula: no hacerlo sin
+  # actualizarlos en el mismo cambio.
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}{{ if .Arm }}v{{ .Arm }}{{ end }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: "checksums.txt"
+
+# Sin firma con clave propia: no hay claves de firma (GPG/cosign) ni notarización
+# de Apple en este proyecto. Un paso de firma que no puede ejecutarse rompería
+# cada release. Integridad: checksums.txt (SHA-256). Procedencia: el workflow
+# release.yml firma una attestation de build provenance (SLSA, OIDC keyless,
+# actions/attest-build-provenance) sobre los artefactos; se verifica con
+# `gh attestation verify <archivo> --repo tontojil/PerfeckCode`.
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"

@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://perfeckcode.dev/schemas/finding.schema.json",
+  "title": "Hallazgo de revisión de PerfeckCode",
+  "description": "Contrato único de hallazgo para los cuatro CLI soportados (Claude Code, Codex CLI, OpenCode v1/v2, Antigravity). Adaptado de openai/codex-security (Apache-2.0): evidencia de código con roles, causa raíz con referencias en orden entrada→resultado, y severidad como conjunción Acceso+Impacto+Evidencia.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "ruleId",
+    "severity",
+    "confidence",
+    "path",
+    "lineStart",
+    "lineEnd",
+    "title",
+    "body",
+    "codeEvidence",
+    "rootCause",
+    "status"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Identificador estable del hallazgo (por ejemplo F-001). No cambia entre corridas."
+    },
+    "ruleId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Identificador de la regla o dimensión que produjo el hallazgo (por ejemplo sql-injection, auth-missing)."
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["critical", "high", "medium", "low", "informational"],
+      "description": "Etiqueta canónica según la rúbrica por conjunción Acceso+Impacto+Evidencia. Los alias que emiten los revisores se normalizan con internal/finding.NormalizeSeverity; el alias desconocido cae en informational."
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Confianza del revisor en 0..1, separada de la severidad. El motor de scoring la cruza con el umbral por severidad."
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "allOf": [
+        { "pattern": "^[^\\\\]+$" },
+        { "pattern": "^(?:[^/\\\\][^\\\\]*)?$" }
+      ],
+      "description": "Ruta del archivo afectada, relativa a la raíz del repositorio, con separador POSIX (/). Sin barra inicial y sin backslash."
+    },
+    "lineStart": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Primera línea del rango afectado (base 1; 0 significa 'sin línea')."
+    },
+    "lineEnd": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Última línea del rango afectado; debe ser mayor o igual que lineStart."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Título que abre con la acción del usuario y el impacto en el producto."
+    },
+    "body": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Descripción completa del hallazgo para el revisor humano."
+    },
+    "codeEvidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "path", "startLine", "endLine", "role", "code", "explanation"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9-]*$",
+            "description": "Identificador estable dentro del hallazgo; lo citan rootCause.evidenceRefs."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Etiqueta breve que dice qué muestra el fragmento."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "allOf": [
+              { "pattern": "^[^\\\\]+$" },
+              { "pattern": "^(?:[^/\\\\][^\\\\]*)?$" }
+            ],
+            "description": "Ruta POSIX relativa del archivo del fragmento."
+          },
+          "startLine": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "endLine": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "language": {
+            "type": "string",
+            "description": "Lenguaje del fragmento (por ejemplo go, python). Opcional."
+          },
+          "role": {
+            "type": "string",
+            "enum": ["user_input", "entrypoint", "propagation", "root_control", "sink", "outcome", "expected_control"],
+            "description": "Paso del razonamiento que prueba el fragmento."
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Fragmento exacto más pequeño que prueba el paso. El código va aquí, no en la prosa."
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Razonamiento conectivo: qué valor controlado aparece en este paso, quién lo recibe y por qué estas líneas preservan o violan el invariante."
+          }
+        }
+      }
+    },
+    "rootCause": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "evidenceRefs"],
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Causa raíz en lenguaje llano: el invariante violado, no un veredicto."
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" },
+          "description": "Ids de codeEvidence en orden desde la entrada del usuario hasta el resultado; un expected_control va después del stack vulnerable."
+        }
+      }
+    },
+    "remediationTests": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Un test de regresión por entrada, corto y verificable."
+    },
+    "preventiveControls": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Un control preventivo por entrada (invariante compartido, validación en el límite, etc.)."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["open", "confirmed", "resolved", "false_positive", "excluded"],
+      "description": "Estado del hallazgo en el ciclo de triage."
+    }
+  }
+}
