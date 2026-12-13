@@ -14,10 +14,11 @@ import (
 )
 
 // Options: Delete elimina en vez de mover a respaldo reversible.
+// Now vive solo en installer.Options (embebido): declararlo aquí lo
+// sombrearía y los valores inyectados vía installer.Options se ignorarían.
 type Options struct {
 	installer.Options
 	Delete bool
-	Now    time.Time
 }
 
 // Run desinstala el plan completo (V1+V2 deduplicado). Devuelve las rutas retiradas.

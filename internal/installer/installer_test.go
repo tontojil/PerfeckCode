@@ -72,7 +72,7 @@ func TestInstallIntoTempHome(t *testing.T) {
 	}
 
 	// Uninstall move (no delete) conserva respaldos reversibles y settings.
-	removed, err := uninstall.Run(uninstall.Options{Options: opts, Now: now})
+	removed, err := uninstall.Run(uninstall.Options{Options: opts})
 	if err != nil {
 		t.Fatal(err)
 	}

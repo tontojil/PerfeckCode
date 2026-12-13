@@ -16,6 +16,7 @@ settings.json
 # Dependencias y build
 /perfeckcode
 /perfeckcode.exe
+/.perfeckcode-bin.*
 node_modules/
 __pycache__/
 *.pyc

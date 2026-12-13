@@ -22,8 +22,11 @@ if ! command -v go >/dev/null 2>&1; then
   exit 1
 fi
 
-BIN="$(mktemp "${TMPDIR:-/tmp}/perfeckcode.XXXXXX")"
-trap 'rm -f "$BIN"' EXIT
+# El binario temporal va bajo el repo, no en $TMPDIR: /tmp suele montarse
+# con noexec y la ejecución posterior fallaría sin mensaje claro.
+BIN_DIR="$(mktemp -d "$REPO/.perfeckcode-bin.XXXXXX")"
+BIN="$BIN_DIR/perfeckcode"
+trap 'rm -rf "$BIN_DIR"' EXIT
 (cd "$REPO" && go build -o "$BIN" ./cmd/perfeckcode)
 if [ -n "$HOME_ARG" ]; then
   "$BIN" install --version "$VERSION" --home "$HOME_ARG"

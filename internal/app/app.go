@@ -36,7 +36,7 @@ install     Instala el perfil v1 (opencode actual) o v2 (OpenCode 2.0).
             ~/.claude/settings.json (lo crea desde la plantilla si falta).
 doctor      Verifica el contenido embebido; con --installed compara además
             el home destino contra el embed.
-verify      Igual que doctor sin --installed (alias para CI).
+verify      Alias de doctor; acepta los mismos flags (incluido --installed).
 uninstall   Retira lo instalado a .uninstall-<fecha> (o --delete para borrar).
             No toca settings.json ni los respaldos .backup-*.
 `
@@ -45,7 +45,7 @@ uninstall   Retira lo instalado a .uninstall-<fecha> (o --delete para borrar).
 func Run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stdout, usage)
-		return 0
+		return 1
 	}
 	cmd, rest := args[0], args[1:]
 	switch cmd {

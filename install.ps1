@@ -20,5 +20,8 @@ try {
     if ($HomeDir) { & $Bin install --version $Ver --home $HomeDir } else { & $Bin install --version $Ver }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {
-    if (Test-Path -LiteralPath $Bin) { Remove-Item -LiteralPath $Bin -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $Bin) {
+        try { Remove-Item -LiteralPath $Bin -Force -ErrorAction Stop }
+        catch { Write-Warning "No se pudo eliminar el ejecutable temporal $Bin : $($_.Exception.Message)" }
+    }
 }

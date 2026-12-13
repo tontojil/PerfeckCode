@@ -7,9 +7,9 @@ $ErrorActionPreference = "Continue"
 $script:Fallos = 0
 
 # Este script vive en internal/assets/claude/scripts/: el repo es 4 niveles arriba.
-$Base = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
-$Repo = $Base
-foreach ($i in 1..4) { $Repo = Split-Path -Parent $Repo }
+# $PSScriptRoot siempre está definido en un .ps1 (PS 3.0+): sin rama else muerta.
+$Repo = $PSScriptRoot
+$Repo = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $Repo)))
 
 function Anotar-Fallo($Mensaje) {
     Write-Host "FALLO: $Mensaje"
