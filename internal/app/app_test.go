@@ -25,6 +25,8 @@ func TestExitCodes(t *testing.T) {
 		{"install -h", []string{"install", "-h"}, 0},
 		{"doctor --help", []string{"doctor", "--help"}, 0},
 		{"install posicional", []string{"install", "v2"}, 1},
+		{"help posicional", []string{"help", "xyz"}, 1},
+		{"version posicional", []string{"-v", "install"}, 1},
 		{"doctor posicional", []string{"doctor", "x"}, 1},
 	}
 	for _, tc := range cases {

@@ -23,7 +23,8 @@ try {
     # Repo de solo lectura: fallback a %TEMP% (si existe) con aviso claro.
     if (-not $env:TEMP) { throw "No se pudo crear el temporal bajo el repo ni hay TEMP disponible: $($_.Exception.Message)" }
     $BinDir = Join-Path $env:TEMP ("perfeckcode-bin-" + [guid]::NewGuid().ToString("N"))
-    [System.IO.Directory]::CreateDirectory($BinDir) | Out-Null
+    try { [System.IO.Directory]::CreateDirectory($BinDir) | Out-Null }
+    catch { throw "No se pudo crear un directorio temporal ni bajo el repo ni en TEMP: $($_.Exception.Message)" }
 }
 $Bin = Join-Path $BinDir "perfeckcode.exe"
 try {

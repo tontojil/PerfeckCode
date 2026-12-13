@@ -58,9 +58,17 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "uninstall":
 		return runUninstall(rest, stdout, stderr)
 	case "version", "--version", "-v":
+		if len(rest) > 0 {
+			fmt.Fprintf(stderr, "argumento no reconocido: %s\n\n%s", rest[0], usage)
+			return 1
+		}
 		fmt.Fprintf(stdout, "perfeckcode %s\n", Version)
 		return 0
 	case "help", "--help", "-h":
+		if len(rest) > 0 {
+			fmt.Fprintf(stderr, "argumento no reconocido: %s\n\n%s", rest[0], usage)
+			return 1
+		}
 		fmt.Fprint(stdout, usage)
 		return 0
 	default:
@@ -72,15 +80,31 @@ func Run(args []string, stdout, stderr io.Writer) int {
 func newFlagSet(name string, stdout, stderr io.Writer) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	// Ayuda curada (no la autogenerada "Usage of install:") ante -h, a
-	// stdout como el comando help; los errores de parseo van a stderr.
-	fs.Usage = func() { fmt.Fprint(stdout, usage) }
+	// Sin Usage automático: la ayuda curada se imprime según el caso en
+	// parseOrHelp (stdout si fue -h explícito, stderr si hubo error).
+	fs.Usage = func() {}
 	return fs
+}
+
+// parseOrHelp parsea y resuelve la ayuda: -h explícito va a stdout con
+// exit 0; un error de parseo va a stderr (error + usage) con exit 1.
+// Devuelve (seguir, códigoSalida).
+func parseOrHelp(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) (bool, int) {
+	err := fs.Parse(args)
+	if err == nil {
+		return true, 0
+	}
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprint(stdout, usage)
+		return false, 0
+	}
+	fmt.Fprint(stderr, usage)
+	return false, 1
 }
 
 // rejectPositional rechaza args sobrantes tras Parse (p. ej. `install v2`
 // instalaría v1 en silencio si nadie los mira).
-func rejectPositional(fs *flag.FlagSet, stdout, stderr io.Writer) bool {
+func rejectPositional(fs *flag.FlagSet, stderr io.Writer) bool {
 	if fs.NArg() > 0 {
 		fmt.Fprintf(stderr, "argumento no reconocido: %s\n\n%s", fs.Arg(0), usage)
 		return true
@@ -94,13 +118,10 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 	home := fs.String("home", "", "home destino (defecto: home del usuario)")
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
 	codexDir := fs.String("codex-dir", "", "dir de Codex (defecto: CODEX_HOME o ~/.codex)")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 1
+	if ok, code := parseOrHelp(fs, args, stdout, stderr); !ok {
+		return code
 	}
-	if rejectPositional(fs, stdout, stderr) {
+	if rejectPositional(fs, stderr) {
 		return 1
 	}
 	plan, err := catalog.Plan(normalizeVersion(*version))
@@ -131,13 +152,10 @@ func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
 	codexDir := fs.String("codex-dir", "", "dir de Codex (defecto: CODEX_HOME o ~/.codex)")
 	installed := fs.Bool("installed", false, "comparar también lo instalado en el home")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 1
+	if ok, code := parseOrHelp(fs, args, stdout, stderr); !ok {
+		return code
 	}
-	if rejectPositional(fs, stdout, stderr) {
+	if rejectPositional(fs, stderr) {
 		return 1
 	}
 	problems := doctor.VerifyEmbed(assets.FS)
@@ -165,13 +183,10 @@ func runUninstall(args []string, stdout, stderr io.Writer) int {
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
 	codexDir := fs.String("codex-dir", "", "dir de Codex (defecto: CODEX_HOME o ~/.codex)")
 	del := fs.Bool("delete", false, "eliminar en vez de mover a .uninstall-<fecha>")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 1
+	if ok, code := parseOrHelp(fs, args, stdout, stderr); !ok {
+		return code
 	}
-	if rejectPositional(fs, stdout, stderr) {
+	if rejectPositional(fs, stderr) {
 		return 1
 	}
 	removed, err := uninstall.Run(uninstall.Options{
