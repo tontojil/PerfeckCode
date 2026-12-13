@@ -23,7 +23,7 @@ type Options struct {
 
 // Run desinstala el plan completo (V1+V2 deduplicado). Devuelve las rutas retiradas.
 func Run(opts Options) ([]string, error) {
-	home, ocDir, err := opts.Resolve()
+	home, ocDir, codexDir, err := opts.Resolve()
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +33,7 @@ func Run(opts Options) ([]string, error) {
 	}
 	var removed []string
 	for _, c := range catalog.UninstallPlan() {
-		dest := installer.TargetAbs(c, home, ocDir)
+		dest := installer.TargetAbs(c, home, ocDir, codexDir)
 		if _, err := os.Lstat(dest); os.IsNotExist(err) {
 			continue
 		}

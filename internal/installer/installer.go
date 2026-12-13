@@ -20,20 +20,23 @@ import (
 )
 
 // Options resuelve dónde se instala. Home vacío usa el home del usuario;
-// OpenCodeDir vacío usa $XDG_CONFIG_HOME/opencode o ~/.config/opencode.
+// OpenCodeDir vacío usa $XDG_CONFIG_HOME/opencode o ~/.config/opencode;
+// CodexDir vacío usa $CODEX_HOME o ~/.codex (con --home explícito gana el
+// home aislado, igual que en los tests de home de gentle-ai).
 type Options struct {
 	Home        string
 	OpenCodeDir string
+	CodexDir    string
 	Now         time.Time // inyectable para tests
 }
 
-// Resolve devuelve Home y OpenCodeDir efectivos.
-func (o Options) Resolve() (string, string, error) {
+// Resolve devuelve Home, OpenCodeDir y CodexDir efectivos.
+func (o Options) Resolve() (string, string, string, error) {
 	home := o.Home
 	if home == "" {
 		h, err := os.UserHomeDir()
 		if err != nil {
-			return "", "", err
+			return "", "", "", err
 		}
 		home = h
 	}
@@ -45,15 +48,28 @@ func (o Options) Resolve() (string, string, error) {
 			oc = filepath.Join(home, ".config", "opencode")
 		}
 	}
+	cx := o.CodexDir
+	if cx == "" {
+		if o.Home != "" {
+			cx = filepath.Join(home, ".codex")
+		} else if env := os.Getenv("CODEX_HOME"); env != "" {
+			cx = env
+		} else {
+			cx = filepath.Join(home, ".codex")
+		}
+	}
 	// Clean: un --home con barra final rompía la comparación de límite
 	// del chequeo anti-symlink (nunca coincidía y subía hasta la raíz).
-	return filepath.Clean(home), filepath.Clean(oc), nil
+	return filepath.Clean(home), filepath.Clean(oc), filepath.Clean(cx), nil
 }
 
 // TargetAbs resuelve la ruta absoluta de un componente.
-func TargetAbs(c catalog.Component, home, openCodeDir string) string {
+func TargetAbs(c catalog.Component, home, openCodeDir, codexDir string) string {
 	if c.OpenCode {
 		return filepath.Join(openCodeDir, filepath.FromSlash(c.Target))
+	}
+	if c.Codex {
+		return filepath.Join(codexDir, filepath.FromSlash(c.Target))
 	}
 	return filepath.Join(home, filepath.FromSlash(c.Target))
 }
@@ -111,7 +127,7 @@ func checkNoSymlink(destino, limite string) error {
 
 // Install instala el plan en opts. Devuelve los respaldos creados.
 func Install(fsys fs.FS, plan []catalog.Component, opts Options) ([]string, error) {
-	home, ocDir, err := opts.Resolve()
+	home, ocDir, codexDir, err := opts.Resolve()
 	if err != nil {
 		return nil, err
 	}
@@ -121,10 +137,12 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) ([]string, erro
 	}
 	var backups []string
 	for _, c := range plan {
-		dest := TargetAbs(c, home, ocDir)
+		dest := TargetAbs(c, home, ocDir, codexDir)
 		bound := home
 		if c.OpenCode {
 			bound = ocDir
+		} else if c.Codex {
+			bound = codexDir
 		}
 		if err := checkNoSymlink(dest, bound); err != nil {
 			return backups, err

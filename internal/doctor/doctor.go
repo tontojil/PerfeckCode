@@ -85,6 +85,9 @@ func VerifyEmbed(fsys fs.FS) []Problem {
 		{"claude/hooks", func() (int, error) { return countTop(fsys, "claude/hooks") }, e.Hooks},
 		{"claude/templates", func() (int, error) { return countTop(fsys, "claude/templates") }, e.Templates},
 		{"claude/rules/common", func() (int, error) { return countTop(fsys, "claude/rules/common") }, e.RulesCommon},
+		{"codex/agents", func() (int, error) { return countTop(fsys, "codex/agents") }, e.AgentsCodex},
+		{"antigravity/agents", func() (int, error) { return countTop(fsys, "antigravity/agents") }, e.AgentsAntigravity},
+		{"antigravity/rules", func() (int, error) { return countTop(fsys, "antigravity/rules") }, e.RulesAntigravity},
 	}
 	for _, tc := range cases {
 		got, err := tc.fn()
@@ -112,6 +115,66 @@ func VerifyEmbed(fsys fs.FS) []Problem {
 	// Gobernanza de skills (patrón skillregistry de gentle-ai): frontmatter
 	// válido (name == carpeta, description no trivial) y registro al día.
 	problems = append(problems, verifySkills(fsys)...)
+	problems = append(problems, verifyCodexAgents(fsys)...)
+	problems = append(problems, verifyAntigravityAgents(fsys)...)
+	return problems
+}
+
+// verifyCodexAgents comprueba la estructura mínima de cada agente TOML
+// de Codex: name/description declarados y developer_instructions con
+// cierre del literal multilínea (”' ... ”').
+func verifyCodexAgents(fsys fs.FS) []Problem {
+	var problems []Problem
+	entries, err := fs.ReadDir(fsys, "codex/agents")
+	if err != nil {
+		return []Problem{{fmt.Sprintf("codex/agents: no legible (%v)", err)}}
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".toml") {
+			continue
+		}
+		raw, err := fs.ReadFile(fsys, "codex/agents/"+e.Name())
+		if err != nil {
+			problems = append(problems, Problem{fmt.Sprintf("codex/agents/%s: no legible", e.Name())})
+			continue
+		}
+		text := string(raw)
+		wantName := strings.TrimSuffix(e.Name(), ".toml")
+		if !strings.Contains(text, "name = \""+wantName+"\"") ||
+			!strings.Contains(text, "description = \"") ||
+			!strings.Contains(text, "developer_instructions = '''") ||
+			strings.Count(text, "'''") < 2 {
+			problems = append(problems, Problem{fmt.Sprintf("codex/agents/%s: TOML incompleto (name/description/developer_instructions)", e.Name())})
+		}
+	}
+	return problems
+}
+
+// verifyAntigravityAgents comprueba que cada agente MD de Antigravity
+// declare name == nombre de archivo y description no trivial.
+func verifyAntigravityAgents(fsys fs.FS) []Problem {
+	var problems []Problem
+	entries, err := fs.ReadDir(fsys, "antigravity/agents")
+	if err != nil {
+		return []Problem{{fmt.Sprintf("antigravity/agents: no legible (%v)", err)}}
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
+			continue
+		}
+		raw, err := fs.ReadFile(fsys, "antigravity/agents/"+e.Name())
+		if err != nil {
+			problems = append(problems, Problem{fmt.Sprintf("antigravity/agents/%s: no legible", e.Name())})
+			continue
+		}
+		name, desc := parseFrontmatter(string(raw))
+		if name != strings.TrimSuffix(e.Name(), ".md") {
+			problems = append(problems, Problem{fmt.Sprintf("antigravity/agents/%s: name '%s' no coincide con el archivo", e.Name(), name)})
+		}
+		if len([]rune(desc)) < 10 {
+			problems = append(problems, Problem{fmt.Sprintf("antigravity/agents/%s: description ausente o trivial", e.Name())})
+		}
+	}
 	return problems
 }
 
@@ -218,7 +281,7 @@ func VerifyInstalled(fsys fs.FS, version string, opts installer.Options) []Probl
 	if err != nil {
 		return []Problem{{err.Error()}}
 	}
-	home, ocDir, err := opts.Resolve()
+	home, ocDir, codexDir, err := opts.Resolve()
 	if err != nil {
 		return []Problem{{err.Error()}}
 	}
@@ -227,7 +290,7 @@ func VerifyInstalled(fsys fs.FS, version string, opts installer.Options) []Probl
 		if c.Kind == catalog.KindSettings {
 			continue
 		}
-		dest := installer.TargetAbs(c, home, ocDir)
+		dest := installer.TargetAbs(c, home, ocDir, codexDir)
 		info, err := os.Stat(dest)
 		if err != nil {
 			problems = append(problems, Problem{fmt.Sprintf("%s no instalado: %s", c.Name, dest)})

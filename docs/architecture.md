@@ -33,6 +33,15 @@ contracts/manifest.json       Contrato de conteos espejo de catalog.Expected (te
 - `internal/assets/claude/scripts/install-opencode.mjs`: el migrador nativo V2 (traduce `opencode.jsonc` V1→V2, migra el primario `tonto-jil`→`perfeck`, rechaza symlinks y OpenCode V1) sigue en JS/bun porque reusa el contrato exacto ya testeado por `internal/assets/opencode/v2/tests/` (9 suites bun). `perfeckcode install --version v2` hace la copia cruda equivalente a `install.sh --v2`; para migración con traducción, el README del perfil V2 documenta el comando bun.
 - `doctor.ps1`/`doctor.sh`: equivalentes sin binario de `perfeckcode doctor`, para quien no tiene Go ni el binario.
 
+## Proveedores más allá de opencode/Claude: Codex y Antigravity
+
+Mismas rutas reales que codifica gentle-ai en sus adapters, con capas propias de PerfeckCode encima:
+
+- **Codex** (`~/.codex`, o `$CODEX_HOME`): `AGENTS.md` global (mayúsculas, lo exige el CLI), 34 agentes custom **TOML** generados desde los agentes fuente (`codex/tools/gen-agents.mjs`; `doctor` valida estructura y CI parsea), skills en `~/.codex/skills/` (mismo árbol `SKILL.md`) y `config.toml` con MCP context7 creado **solo si no existe** (KindSettings: jamás pisa tu config).
+- **Antigravity/agy** (root compartido `~/.gemini/config` de CLI 1.4+ y desktop): 2 rules always-on partidas por tamaño (`perfeckcode-core` + `perfeckcode-delegacion`, adaptadas desde el `AGENTS.md` V2 con rutas/destinatario de este cliente), 34 agentes MD generados, skills y `mcp_config.json` (context7) solo si no existe.
+
+Más allá de gentle-ai: un solo `perfeckcode install` deja los cuatro clientes (opencode V1/V2, Claude, Codex, Antigravity) con los mismos 34 agentes y 126 skills, y `doctor --installed` verifica por hash los cuatro destinos, no solo conteos.
+
 ## Gobernanza y optimizaciones (de gentle-ai)
 
 - Skills: `doctor` valida cada `SKILL.md` (frontmatter con `name` == carpeta —soporta block scalars YAML— y `description` no trivial) y que `skill-registry.md` liste las 126 skills. Es el equivalente al skillregistry de gentle-ai, sin tocar el contenido de las skills.

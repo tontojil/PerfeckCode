@@ -25,14 +25,15 @@ var Version = "dev"
 const usage = `perfeckcode - instalador de PerfeckCode (agentes, skills y reglas)
 
 Uso:
-  perfeckcode install [--version v1|v2] [--home DIR] [--opencode-dir DIR]
+  perfeckcode install [--version v1|v2] [--home DIR] [--opencode-dir DIR] [--codex-dir DIR]
   perfeckcode doctor  [--version v1|v2] [--home DIR] [--installed]
   perfeckcode verify
-  perfeckcode uninstall [--home DIR] [--opencode-dir DIR] [--delete]
+  perfeckcode uninstall [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--delete]
   perfeckcode version
   perfeckcode help
 
-install     Instala el perfil v1 (opencode actual) o v2 (OpenCode 2.0).
+install     Instala el perfil v1 (opencode actual) o v2 (OpenCode 2.0), más
+            Claude Code, Codex (~/.codex) y Antigravity (~/.gemini/config).
             Respalda lo existente como .backup-<fecha>; nunca sobrescribe
             ~/.claude/settings.json (lo crea desde la plantilla si falta).
 doctor      Verifica el contenido embebido; con --installed compara además
@@ -79,6 +80,7 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 	version := fs.String("version", "v1", "perfil a instalar: v1 o v2")
 	home := fs.String("home", "", "home destino (defecto: home del usuario)")
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
+	codexDir := fs.String("codex-dir", "", "dir de Codex (defecto: CODEX_HOME o ~/.codex)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -90,7 +92,7 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	backups, err := installer.Install(assets.FS, plan, installer.Options{Home: *home, OpenCodeDir: *ocDir})
+	backups, err := installer.Install(assets.FS, plan, installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir})
 	for _, b := range backups {
 		fmt.Fprintf(stdout, "Respaldo: %s\n", b)
 	}
@@ -107,6 +109,7 @@ func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
 	version := fs.String("version", "v1", "perfil para --installed: v1 o v2")
 	home := fs.String("home", "", "home a verificar con --installed")
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
+	codexDir := fs.String("codex-dir", "", "dir de Codex (defecto: CODEX_HOME o ~/.codex)")
 	installed := fs.Bool("installed", false, "comparar también lo instalado en el home")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -117,7 +120,7 @@ func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
 	problems := doctor.VerifyEmbed(assets.FS)
 	if *installed {
 		problems = append(problems, doctor.VerifyInstalled(assets.FS, normalizeVersion(*version),
-			installer.Options{Home: *home, OpenCodeDir: *ocDir})...)
+			installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir})...)
 	}
 	if len(problems) > 0 {
 		for _, p := range problems {
@@ -133,6 +136,7 @@ func runUninstall(args []string, stdout, stderr io.Writer) int {
 	fs := newFlagSet("uninstall", stderr)
 	home := fs.String("home", "", "home destino")
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
+	codexDir := fs.String("codex-dir", "", "dir de Codex (defecto: CODEX_HOME o ~/.codex)")
 	del := fs.Bool("delete", false, "eliminar en vez de mover a .uninstall-<fecha>")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -141,7 +145,7 @@ func runUninstall(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	removed, err := uninstall.Run(uninstall.Options{
-		Options: installer.Options{Home: *home, OpenCodeDir: *ocDir},
+		Options: installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir},
 		Delete:  *del,
 	})
 	for _, r := range removed {

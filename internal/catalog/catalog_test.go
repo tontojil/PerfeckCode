@@ -24,17 +24,20 @@ func TestManifestMatchesEmbed(t *testing.T) {
 		t.Fatalf("contracts/manifest.json (%+v) != catalog.Expected (%+v)", manifest, Expected)
 	}
 	got := ExpectedCounts{
-		AgentsV1:       countTop(t, "opencode/v1/agents"),
-		AgentsV2:       countTop(t, "opencode/v2/agents"),
-		AgentsClaude:   countTop(t, "claude/agents"),
-		CommandsV1:     countTop(t, "opencode/v1/commands"),
-		CommandsV2:     countTop(t, "opencode/v2/commands"),
-		CommandsClaude: countTop(t, "claude/commands"),
-		SkillsBase:     countSkills(t, "skills"),
-		SkillsContrib:  countSkills(t, "skills/contrib"),
-		Hooks:          countTop(t, "claude/hooks"),
-		Templates:      countTop(t, "claude/templates"),
-		RulesCommon:    countTop(t, "claude/rules/common"),
+		AgentsV1:          countTop(t, "opencode/v1/agents"),
+		AgentsV2:          countTop(t, "opencode/v2/agents"),
+		AgentsClaude:      countTop(t, "claude/agents"),
+		AgentsCodex:       countTop(t, "codex/agents"),
+		AgentsAntigravity: countTop(t, "antigravity/agents"),
+		CommandsV1:        countTop(t, "opencode/v1/commands"),
+		CommandsV2:        countTop(t, "opencode/v2/commands"),
+		CommandsClaude:    countTop(t, "claude/commands"),
+		SkillsBase:        countSkills(t, "skills"),
+		SkillsContrib:     countSkills(t, "skills/contrib"),
+		Hooks:             countTop(t, "claude/hooks"),
+		Templates:         countTop(t, "claude/templates"),
+		RulesCommon:       countTop(t, "claude/rules/common"),
+		RulesAntigravity:  countTop(t, "antigravity/rules"),
 	}
 	if got != Expected {
 		t.Fatalf("conteo del embed (%+v) != Expected (%+v)", got, Expected)

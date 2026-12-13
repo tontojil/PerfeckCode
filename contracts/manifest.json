@@ -3,6 +3,8 @@
   "agents_v1": 34,
   "agents_v2": 34,
   "agents_claude": 34,
+  "agents_codex": 34,
+  "agents_antigravity": 34,
   "commands_v1": 6,
   "commands_v2": 6,
   "commands_claude": 4,
@@ -10,5 +12,6 @@
   "skills_contrib": 24,
   "hooks": 6,
   "templates": 7,
-  "rules_common": 5
+  "rules_common": 5,
+  "rules_antigravity": 2
 }

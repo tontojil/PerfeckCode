@@ -21,10 +21,11 @@ const (
 type Component struct {
 	Name     string
 	Source   string   // ruta en el embed.FS (con / como separador)
-	Target   string   // ruta destino relativa al home, o a OpenCodeDir si OpenCode es true
+	Target   string   // ruta destino relativa al home, a OpenCodeDir si OpenCode, o al dir de Codex si Codex
 	Kind     Kind     //
 	Versions []string // "v1", "v2" o "all"
 	OpenCode bool     // true: Target se resuelve bajo el dir de configuración de opencode
+	Codex    bool     // true: Target se resuelve bajo el dir de Codex (~/.codex o CODEX_HOME)
 }
 
 // opencodeComponents lista los perfiles V1 y V2. V2 suma cli.json,
@@ -66,9 +67,41 @@ func claudeComponents() []Component {
 	}
 }
 
+// codexComponents: Codex lee ~/.codex/AGENTS.md (mayúsculas), agentes
+// custom TOML en ~/.codex/agents/ y skills en ~/.codex/skills/ (mismo
+// árbol SKILL.md). config.toml va como KindSettings: solo se crea si
+// no existe, para no pisar la configuración MCP del usuario.
+func codexComponents() []Component {
+	return []Component{
+		{Name: "codex-agents-md", Source: "codex/AGENTS.md", Target: "AGENTS.md", Kind: KindFile, Versions: []string{"all"}, Codex: true},
+		{Name: "codex-agents", Source: "codex/agents", Target: "agents", Kind: KindDir, Versions: []string{"all"}, Codex: true},
+		{Name: "codex-skills", Source: "skills", Target: "skills", Kind: KindDir, Versions: []string{"all"}, Codex: true},
+		{Name: "codex-config", Source: "codex/config.toml", Target: "config.toml", Kind: KindSettings, Versions: []string{"all"}, Codex: true},
+	}
+}
+
+// antigravityComponents: agy (CLI 1.4+) y desktop comparten el root
+// ~/.gemini/config: rules/ always-on, agents/ MD, skills/ y
+// mcp_config.json. mcp_config va KindSettings (solo si no existe).
+func antigravityComponents() []Component {
+	dir := func(name, source, target string) Component {
+		return Component{Name: name, Source: source, Target: target, Kind: KindDir, Versions: []string{"all"}}
+	}
+	return []Component{
+		dir("antigravity-rules", "antigravity/rules", ".gemini/config/rules"),
+		dir("antigravity-agents", "antigravity/agents", ".gemini/config/agents"),
+		dir("antigravity-skills", "skills", ".gemini/config/skills"),
+		{Name: "antigravity-mcp", Source: "antigravity/mcp_config.json", Target: ".gemini/config/mcp_config.json", Kind: KindSettings, Versions: []string{"all"}},
+	}
+}
+
 // All devuelve todos los componentes conocidos.
 func All() []Component {
-	return append(opencodeComponents(), claudeComponents()...)
+	out := opencodeComponents()
+	out = append(out, claudeComponents()...)
+	out = append(out, codexComponents()...)
+	out = append(out, antigravityComponents()...)
+	return out
 }
 
 // Plan devuelve los componentes a instalar para una versión ("v1" o "v2").
@@ -97,7 +130,7 @@ func UninstallPlan() []Component {
 		if c.Kind == KindSettings {
 			continue // settings.json jamás se elimina
 		}
-		key := fmt.Sprintf("%t/%s", c.OpenCode, c.Target)
+		key := fmt.Sprintf("%t/%t/%s", c.OpenCode, c.Codex, c.Target)
 		if seen[key] {
 			continue
 		}
@@ -111,23 +144,27 @@ func UninstallPlan() []Component {
 // espeja para consumidores fuera de Go y catalog_test verifica que las
 // tres fuentes (código, manifiesto, embed) coincidan.
 type ExpectedCounts struct {
-	AgentsV1       int `json:"agents_v1"`
-	AgentsV2       int `json:"agents_v2"`
-	AgentsClaude   int `json:"agents_claude"`
-	CommandsV1     int `json:"commands_v1"`
-	CommandsV2     int `json:"commands_v2"`
-	CommandsClaude int `json:"commands_claude"`
-	SkillsBase     int `json:"skills_base"`
-	SkillsContrib  int `json:"skills_contrib"`
-	Hooks          int `json:"hooks"`
-	Templates      int `json:"templates"`
-	RulesCommon    int `json:"rules_common"`
+	AgentsV1          int `json:"agents_v1"`
+	AgentsV2          int `json:"agents_v2"`
+	AgentsClaude      int `json:"agents_claude"`
+	AgentsCodex       int `json:"agents_codex"`
+	AgentsAntigravity int `json:"agents_antigravity"`
+	CommandsV1        int `json:"commands_v1"`
+	CommandsV2        int `json:"commands_v2"`
+	CommandsClaude    int `json:"commands_claude"`
+	SkillsBase        int `json:"skills_base"`
+	SkillsContrib     int `json:"skills_contrib"`
+	Hooks             int `json:"hooks"`
+	Templates         int `json:"templates"`
+	RulesCommon       int `json:"rules_common"`
+	RulesAntigravity  int `json:"rules_antigravity"`
 }
 
 // Expected es el conteo verificado del repositorio actual.
 var Expected = ExpectedCounts{
 	AgentsV1: 34, AgentsV2: 34, AgentsClaude: 34,
+	AgentsCodex: 34, AgentsAntigravity: 34,
 	CommandsV1: 6, CommandsV2: 6, CommandsClaude: 4,
 	SkillsBase: 102, SkillsContrib: 24,
-	Hooks: 6, Templates: 7, RulesCommon: 5,
+	Hooks: 6, Templates: 7, RulesCommon: 5, RulesAntigravity: 2,
 }

@@ -83,6 +83,8 @@ El detalle del flujo (capturar, reproducir, aislar, probar, corregir) esta defin
 | Binario `perfeckcode` | CLI en Go (`cmd/perfeckcode`, `internal/`): `install`, `doctor`/`verify`, `uninstall`. Assets embebidos con `go:embed` desde `internal/assets/`; `install.ps1`/`install.sh` solo lo compilan y delegan |
 | 34 agentes por perfil opencode | 33 especialistas con @ mas el primario (V1 `tonto-jil`, V2 `perfeck`), en `internal/assets/opencode/v1/agents` y `internal/assets/opencode/v2/agents`. Incluye `@orquestador-gemini` para delegar a Antigravity |
 | 34 agentes en Claude Code | Mismos 34 especialistas en `internal/assets/claude/agents/` |
+| Codex | `~/.codex/AGENTS.md` global + 34 agentes custom TOML en `~/.codex/agents/` (generados desde los agentes fuente por `codex/tools/gen-agents.mjs`) + skills en `~/.codex/skills/` + `config.toml` MCP solo si no existe |
+| Antigravity (agy) | Root compartido `~/.gemini/config/`: 2 rules always-on (`perfeckcode-core`, `perfeckcode-delegacion`), 34 agentes MD en `agents/`, skills en `skills/` y `mcp_config.json` solo si no existe |
 | 102 skills base (+ 24 contrib) | Backend, frontend, React/Next.js, Postgres, Zod, movil, documentos universitarios/DOCX, dataviz, normativa Chile, DevOps, testing, seguridad, anti-IA, delegación Gemini (`delega-gemini`) |
 | Comandos en opencode | 6 comandos por perfil (`internal/assets/opencode/v1/commands`, `internal/assets/opencode/v2/commands`): `/verify`, `/ralph` y los 4 de equipo (`/equipo-programacion`, `/equipo-informes`, `/equipo-negocios`, `/equipo-sistemas`) |
 | Servidores MCP | 5 definidos en `opencode.jsonc` con encendido bajo demanda: `context7` siempre activo; `fetch`, `playwright` y `go-docs` apagados; `packet-tracer` solo para agentes de infraestructura. Ver [Servidores MCP](#servidores-mcp-encendido-bajo-demanda) |
@@ -193,6 +195,8 @@ PerfeckCode/
 │   ├── app/                # despacho de comandos: install, doctor, verify, uninstall
 │   ├── assets/             # UNICA fuente instalable, embebida con go:embed
 │   │   ├── claude/         # agentes (34), comandos (4), hooks (6), rules (5+1), templates (7), output-styles, scripts
+│   │   ├── codex/          # AGENTS.md global, agents/*.toml (34, generados), config.toml MCP, tools/gen-agents.mjs
+│   │   ├── antigravity/    # rules/ always-on (2), agents/*.md (34, generados), mcp_config.json
 │   │   ├── opencode/v1/    # V1 = opencode actual (primario tonto-jil): 34 agentes, 6 comandos, AGENTS.md, opencode.jsonc
 │   │   ├── opencode/v2/    # V2 = OpenCode 2.0 (primario perfeck): cli.json, temas, plugins; tests/ de bun NO embebidos
 │   │   ├── skills/         # 102 skills base con SKILL.md (+ 24 en contrib/)
@@ -217,7 +221,7 @@ PerfeckCode/
 
 Ramas: `main` es producción final y punto de restauración; `develop` es desarrollo. Toda PR de feature va a `develop`; a `main` solo llega el merge de release `develop` -> `main` (ver `docs/FLUJO-TRABAJO.md` y `CONTRIBUTING.md`).
 
-Conteos verificados contra `contracts/manifest.json`: 34 agentes por perfil (V1, V2, Claude); 102 skills base (+ 24 contrib); 6 comandos opencode por perfil, 4 en Claude; 5 reglas en `claude/rules/common`; 6 hooks; 7 plantillas.
+Conteos verificados contra `contracts/manifest.json`: 34 agentes por perfil (V1, V2, Claude, Codex, Antigravity); 102 skills base (+ 24 contrib); 6 comandos opencode por perfil, 4 en Claude; 5 reglas en `claude/rules/common`; 2 rules de Antigravity; 6 hooks; 7 plantillas. Agentes Codex/Antigravity se regeneran con `node internal/assets/codex/tools/gen-agents.mjs` tras editar un agente fuente (doctor valida formato TOML y frontmatter en CI).
 
 ## Seguridad
 

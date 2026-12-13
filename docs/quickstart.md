@@ -25,6 +25,8 @@ En Windows puede usar el wrapper clásico: `powershell -ExecutionPolicy Bypass -
 
 - opencode: agentes, comandos, `AGENTS.md` y `opencode.jsonc` en `~/.config/opencode/` (V2 suma `cli.json`, `package.json`, `themes/` y `plugins/`).
 - Claude Code: agentes, skills (102 + 24 contrib), comandos, hooks, reglas, plantillas, estilos y scripts en `~/.claude/`.
+- Codex: `AGENTS.md` global, 34 agentes TOML, skills y `config.toml` MCP (solo si no existe) en `~/.codex/` (o `$CODEX_HOME`).
+- Antigravity: rules always-on, 34 agentes, skills y `mcp_config.json` (solo si no existe) en `~/.gemini/config/`.
 - `~/.claude/settings.json` solo se crea desde la plantilla si no existe: **nunca se sobrescribe**. Complete ahí sus claves de proveedor.
 
 Toda instalación previa se respalda como `<ruta>.backup-<fecha>` antes de copiar.

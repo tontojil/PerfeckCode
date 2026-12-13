@@ -53,12 +53,34 @@ func TestRunFullCycle(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, ".config", "opencode", "agents", "tonto-jil.md")); err != nil {
 		t.Fatalf("falta agente instalado: %v", err)
 	}
+	// Codex y Antigravity quedan instalados por el mismo comando.
+	for _, rel := range []string{
+		filepath.Join(".codex", "AGENTS.md"),
+		filepath.Join(".codex", "agents", "depurador.toml"),
+		filepath.Join(".codex", "config.toml"),
+		filepath.Join(".gemini", "config", "rules", "perfeckcode-core.md"),
+		filepath.Join(".gemini", "config", "agents", "depurador.md"),
+		filepath.Join(".gemini", "config", "mcp_config.json"),
+	} {
+		if _, err := os.Stat(filepath.Join(home, rel)); err != nil {
+			t.Fatalf("falta %s tras install: %v", rel, err)
+		}
+	}
 	run("uninstall", "--home", home, "--opencode-dir", ocDir)
 	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); err != nil {
 		t.Fatalf("uninstall no debe tocar settings.json: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".config", "opencode", "agents")); !os.IsNotExist(err) {
 		t.Fatal("uninstall debió retirar agents")
+	}
+	// Los MCP de Codex/Antigravity son KindSettings: uninstall no los toca.
+	for _, rel := range []string{filepath.Join(".codex", "config.toml"), filepath.Join(".gemini", "config", "mcp_config.json")} {
+		if _, err := os.Stat(filepath.Join(home, rel)); err != nil {
+			t.Fatalf("uninstall no debe retirar %s: %v", rel, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, ".codex", "agents")); !os.IsNotExist(err) {
+		t.Fatal("uninstall debió retirar los agentes de Codex")
 	}
 }
 
