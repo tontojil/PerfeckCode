@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Evals de enrutamiento de skills de PerfeckCode",
+  "description": "Formato de casos de enrutamiento {id, prompt, expected_skill, should_trigger, notes}, tomado de AgriciDaniel/claude-ads evals/*.json (MIT). Se usa el formato, no el contenido. El listado válido de expected_skill NO va aquí como enum: se valida contra el árbol embebido en internal/catalog/skills_evals_test.go.",
+  "type": "object",
+  "required": ["$schema", "description", "cases"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 12,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": ["id", "prompt", "expected_skill", "should_trigger", "notes"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^sr-[0-9]{3}$"
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 20,
+            "description": "Pedido realista que un usuario escribiría tal cual, en español."
+          },
+          "expected_skill": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Nombre de directorio de la skill (skills/ o skills/contrib/ del embed). Sin enum a propósito: la fuente de verdad es el árbol embebido, validado por TestSkillsRouting."
+          },
+          "should_trigger": {
+            "type": "boolean",
+            "description": "true: el prompt debe invocar expected_skill. false: el prompt menciona el tema pero NO debe invocarla."
+          },
+          "notes": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

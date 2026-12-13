@@ -1,0 +1,105 @@
+{
+  "$schema": "./skills-routing.schema.json",
+  "description": "Evals de enrutamiento de skills: cada caso es un pedido realista y la skill que debe (o no) activarse. Formato de AgriciDaniel/claude-ads evals/*.json (MIT): se usa el formato, no el contenido. Artefacto del repositorio, no asset instalable.",
+  "cases": [
+    {
+      "id": "sr-001",
+      "prompt": "ya terminé los cambios del bug del login, corre los tests y verifica que todo quedó realmente en verde antes de que hagamos el commit, no quiero declarar algo listo a medias",
+      "expected_skill": "verificacion-final",
+      "should_trigger": true,
+      "notes": "El usuario pide el control previo a declarar listo/commitear: es el gatillo exacto de verificacion-final (evidencia fresca antes de commit)."
+    },
+    {
+      "id": "sr-002",
+      "prompt": "agrega un endpoint que devuelva el saldo de una cuenta y que responda 400 si el saldo es negativo; hazlo con test primero, quiero verlo fallar antes de escribir el código",
+      "expected_skill": "test-driven-development",
+      "should_trigger": true,
+      "notes": "Implementación de una feature nueva con pedido explícito de test primero: TDD aplica antes de escribir código de implementación."
+    },
+    {
+      "id": "sr-003",
+      "prompt": "el job de importación se cae una de cada veinte veces con timeout contra Postgres y en local nunca pasa; encuentra la causa raíz de verdad, no me pongas un retry sin más",
+      "expected_skill": "depuracion-sistematica",
+      "should_trigger": true,
+      "notes": "Bug intermitente y el usuario exige causa raíz: el flujo de depuración sistemática (reproducir, investigar, evidencia) es el indicado."
+    },
+    {
+      "id": "sr-004",
+      "prompt": "el PR #48 está listo para mergear a develop, pásale la revisión por dimensiones (correctitud, rendimiento, orden) y dime exactamente qué hay que corregir",
+      "expected_skill": "revision-codigo",
+      "should_trigger": true,
+      "notes": "PR listo para revisión antes de merge, sin foco en seguridad: revisión de código por pasadas, no auditoría de seguridad."
+    },
+    {
+      "id": "sr-005",
+      "prompt": "antes de desplegar la API de pagos revisa el diff de la semana buscando secretos expuestos, inyecciones y dependencias con vulnerabilidades conocidas",
+      "expected_skill": "revision-seguridad",
+      "should_trigger": true,
+      
+      "notes": "Diff previo a despliegue con foco explícito en secretos, inyección y CVEs: auditoría de seguridad del cambio, no review general."
+    },
+    {
+      "id": "sr-006",
+      "prompt": "abre una rama nueva para el feature de facturación y prepara los commits con formato convencional para que quede listo el pull request",
+      "expected_skill": "ramas-y-pr",
+      "should_trigger": true,
+      "notes": "Crear rama + commits convencionales + PR es el gatillo declarado de ramas-y-pr."
+    },
+    {
+      "id": "sr-007",
+      "prompt": "necesito un diagrama de la arquitectura de microservicios para el onboarding del equipo nuevo, algo con calidad editorial que se abra en el navegador, no un mermaid genérico",
+      "expected_skill": "diagram-design",
+      "should_trigger": true,
+      "notes": "Diagrama de arquitectura con rechazo explícito de Mermaid genérico: diagram-design produce HTML+SVG autocontenido con sistema de diseño."
+    },
+    {
+      "id": "sr-008",
+      "prompt": "las conversiones de la campaña de Meta cayeron 30% esta semana; revisa los datos de las campañas de Google y Meta y dime qué ajustar, pero no toques nada sin mostrarme primero",
+      "expected_skill": "anuncios-pagos",
+      "should_trigger": true,
+      "notes": "Campaña pagada con pedido de diagnóstico basado en datos y cambios con permiso: regla central de anuncios-pagos."
+    },
+    {
+      "id": "sr-009",
+      "prompt": "tenemos que cumplir la Ley 21.719 antes de diciembre; audita el repo del SaaS y genérame la política de privacidad, el RAT y el registro de consentimientos",
+      "expected_skill": "compliance-cl",
+      "should_trigger": true,
+      "notes": "Pedido textual de cumplimiento de Ley 21.719 con generación de política, RAT y consentimientos: dominio exacto de compliance-cl."
+    },
+    {
+      "id": "sr-010",
+      "prompt": "necesito mi informe de título con el formato INACAP completo: carátula, índice, secciones numeradas y entregado como documento Word",
+      "expected_skill": "inacap",
+      "should_trigger": true,
+      "notes": "Documento académico con formato institucional INACAP en Word: el generador de informes INACAP es el indicado, no docx genérico."
+    },
+    {
+      "id": "sr-011",
+      "prompt": "convierte este informe en Markdown a un documento Word profesional con tabla de contenidos, numeración de páginas y el logo en el encabezado",
+      "expected_skill": "docx",
+      "should_trigger": true,
+      "notes": "Creación de un .docx con formato profesional (TOC, numeración, encabezado): skill docx, sin contexto académico INACAP."
+    },
+    {
+      "id": "sr-012",
+      "prompt": "tengo las ventas mensuales por región en un CSV y quiero un dashboard con gráficos de líneas y barras para el gerente; elige bien los colores y que se entienda de un vistazo",
+      "expected_skill": "dataviz",
+      "should_trigger": true,
+      "notes": "Dashboard con charts y elección de paleta: dataviz se lee antes de escribir código de gráficos o armar KPI rows."
+    },
+    {
+      "id": "sr-013",
+      "prompt": "revisa el PR del carrito: el total da mal cuando se apilan dos cupones, revisa la lógica y los casos borde; la parte de seguridad no corresponde, ese diff no toca nada sensible",
+      "expected_skill": "revision-seguridad",
+      "should_trigger": false,
+      "notes": "Contraejemplo de revisión de seguridad: el prompt menciona el tema (\"la parte de seguridad\") solo para excluirla. Es un defecto de lógica de negocio, enruta a revision-codigo, no a revision-seguridad."
+    },
+    {
+      "id": "sr-014",
+      "prompt": "ayúdame a ordenar las ideas y la argumentación del capítulo 2 de mi tesis sobre migración en Chile; todavía no hay que dar formato ni generar el documento final",
+      "expected_skill": "inacap",
+      "should_trigger": false,
+      "notes": "Contraejemplo de inacap: trabajo académico de fondo (argumentación) sin pedir formato INACAP ni documento Word. El generador de documentos no corresponde todavía."
+    }
+  ]
+}
