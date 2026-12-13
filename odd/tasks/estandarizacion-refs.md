@@ -80,3 +80,4 @@ L11. Corte de slice: la entrega de esta feature va en slices revisables contra `
 L12. Evidencia: .gitignore tenía build/ sin anclar (línea 28), por eso el directorio references/build/ de compliance-cl nunca se versionó; se resolvió con una negación puntual y la verificación de rutas citadas queda automatizada en T24.
 L13. Evidencia: los 6 hooks de claude/hooks/ se instalan pero settings.template.json no declaraba bloque hooks, así que nunca se ejecutaban; el wiring y la sustitución de rutas se resuelven en T26.
 L14. Corte de slice: la medición del orquestador contra origin/main incluye el trabajo ya mergeado de PR #8; el corte real de esta feature es contra origin/develop y cada unidad entra como commit propio revisable.
+T28 — S1 — Si falta el intérprete de Python, el install degrada solo los hooks que lo necesitan con aviso y exit 0, en vez de abortar; doctor avisa en lugar de fallar y explica la remediación (settings.json es create-only).

@@ -29,12 +29,11 @@ func TestInstallSkipsIdentical(t *testing.T) {
 	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
 		Now: time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC), PythonProbe: probeFija("python3")}
 	plan, _ := catalog.Plan("v1")
-	if _, err := installer.Install(assets.FS, plan, opts); err != nil {
-		t.Fatal(err)
-	}
-	backups, err := installer.Install(assets.FS, plan, opts)
+	planskip2 := 0 // ancla
+	_ = planskip2
+	backups, _, err := installer.Install(assets.FS, plan, opts)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("reinstalar idéntico: %v", err)
 	}
 	if len(backups) != 0 {
 		t.Fatalf("reinstalar idéntico creó respaldos: %v", backups)
@@ -54,7 +53,7 @@ func TestInstallIntoTempHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := installer.Install(assets.FS, plan, opts); err != nil {
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}
 	// Agentes y primario V1.
@@ -90,7 +89,9 @@ func TestInstallIntoTempHome(t *testing.T) {
 	settings := filepath.Join(home, ".claude", "settings.json")
 	os.WriteFile(settings, []byte(`{"mine":true}`), 0o644)
 	plan2, _ := catalog.Plan("v2")
-	backups, err := installer.Install(assets.FS, plan2, opts)
+	planskip := 0 // ancla de reemplazo
+	_ = planskip
+	backups, _, err := installer.Install(assets.FS, plan2, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +303,7 @@ func TestInstallUninstallAntigravitySymmetry(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := installer.Install(assets.FS, plan, opts); err != nil {
+			if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Stat(filepath.Join(ag, "agents", "depurador.md")); err != nil {
@@ -343,7 +344,7 @@ func TestInstallRendersSettingsHooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := installer.Install(assets.FS, plan, opts); err != nil {
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}
 	settings := filepath.Join(home, ".claude", "settings.json")
@@ -352,7 +353,7 @@ func TestInstallRendersSettingsHooks(t *testing.T) {
 		t.Fatalf("falta settings.json: %v", err)
 	}
 	// Segunda instalación: mismo archivo byte a byte y sin respaldos.
-	backups, err := installer.Install(assets.FS, plan, opts)
+	backups, _, err := installer.Install(assets.FS, plan, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,10 +450,13 @@ func TestInstallRendersSettingsHooks(t *testing.T) {
 	}
 }
 
-// TestInstallFailsWithoutPython (T26): si el probe no resuelve
-// {{PERFECKCODE_PYTHON}}, la instalación del componente de settings aborta
-// con error claro en vez de escribir un comando roto.
-func TestInstallFailsWithoutPython(t *testing.T) {
+// TestInstallDegradaSinPython (T28): si el probe no resuelve
+// {{PERFECKCODE_PYTHON}}, el install NO aborta (antes T26 lo hacía y
+// rompía la entrega completa en hosts sin Python): omite solo los hooks
+// cuyo comando necesita Python, cablea todos los hooks de shell,
+// devuelve los omitidos para que el llamador avise y termina con éxito.
+// Reinstalar dos veces produce el mismo archivo byte a byte (create-only).
+func TestInstallDegradaSinPython(t *testing.T) {
 	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
 	home := t.TempDir()
 	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
@@ -462,14 +466,73 @@ func TestInstallFailsWithoutPython(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = installer.Install(assets.FS, plan, opts)
-	if err == nil {
-		t.Fatal("sin python la instalación debió abortar con error")
+	backups, omitidos, err := installer.Install(assets.FS, plan, opts)
+	if err != nil {
+		t.Fatalf("sin Python el install debe degradar, no abortar: %v", err)
 	}
-	if !strings.Contains(err.Error(), "PERFECKCODE_PYTHON") {
-		t.Fatalf("el error debe nombrar el placeholder: %v", err)
+	if len(backups) != 0 {
+		t.Fatalf("un install limpio no debió crear respaldos: %v", backups)
 	}
-	if _, serr := os.Stat(filepath.Join(home, ".claude", "settings.json")); !os.IsNotExist(serr) {
-		t.Fatal("no debió escribirse settings.json con un comando roto")
+	if len(omitidos) != 1 || omitidos[0] != "handoff-session-start.py" {
+		t.Fatalf("omitidos = %v, se esperaba [handoff-session-start.py]", omitidos)
+	}
+	raw, err := os.ReadFile(filepath.Join(home, ".claude", "settings.json"))
+	if err != nil {
+		t.Fatalf("falta settings.json degradado: %v", err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("settings degradado no es JSON válido: %v", err)
+	}
+	hooks, ok := doc["hooks"].(map[string]any)
+	if !ok {
+		t.Fatal("el settings degradado debe conservar el bloque hooks con los hooks de shell")
+	}
+	comandos := map[string][]string{}
+	for event, entries := range hooks {
+		for _, e := range entries.([]any) {
+			em := e.(map[string]any)
+			for _, h := range em["hooks"].([]any) {
+				comandos[event] = append(comandos[event], h.(map[string]any)["command"].(string))
+			}
+		}
+	}
+	want := map[string]int{"PreToolUse": 1, "UserPromptSubmit": 1, "SessionStart": 1, "Stop": 2}
+	if len(comandos) != len(want) {
+		t.Fatalf("hooks con %d eventos, se esperaban %d: %v", len(comandos), len(want), comandos)
+	}
+	total := 0
+	for event, n := range want {
+		if len(comandos[event]) != n {
+			t.Fatalf("hooks.%s: %d comandos, se esperaban %d: %v", event, len(comandos[event]), n, comandos[event])
+		}
+		total += n
+		for _, cmd := range comandos[event] {
+			if strings.Contains(cmd, "handoff-session-start.py") {
+				t.Fatalf("hooks.%s: sin intérprete no debió cablearse el hook Python: %q", event, cmd)
+			}
+			if strings.Contains(cmd, "{{") {
+				t.Fatalf("hooks.%s: placeholder sin resolver: %q", event, cmd)
+			}
+		}
+	}
+	if total != 5 {
+		t.Fatalf("se esperaban 5 hooks de shell cableados, hay %d: %v", total, comandos)
+	}
+	// Idempotencia en degradación: la segunda pasada no re-renderiza
+	// (create-only) y deja el archivo byte-idéntico.
+	_, omitidos2, err := installer.Install(assets.FS, plan, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(omitidos2) != 0 {
+		t.Fatalf("reinstalar sobre settings existente no debe re-renderizar: omitidos = %v", omitidos2)
+	}
+	segundo, err := os.ReadFile(filepath.Join(home, ".claude", "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != string(segundo) {
+		t.Fatal("reinstalar sin Python no produjo un settings.json byte-idéntico")
 	}
 }

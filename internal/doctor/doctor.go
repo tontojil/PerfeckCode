@@ -505,10 +505,32 @@ func verifySettings(fsys fs.FS, c catalog.Component, dest, home string, opts ins
 	}
 	// (b) wiring contra la plantilla renderizada: todo hook que la
 	// plantilla declara debe seguir cableado (hooks extra del usuario no
-	// molestan; hooks de PerfeckCode quitados sí).
-	rendered, err := installer.RenderSettings(fsys, c, home, opts.ProbePython())
+	// molestan; hooks de PerfeckCode quitados sí), con la degradación
+	// T28: un hook omitido por falta de Python es aviso con remediación,
+	// nunca un fallo.
+	rendered, omitidos, err := installer.RenderSettings(fsys, c, home, opts.ProbePython())
 	if err != nil {
 		return append(problems, Problem{Message: fmt.Sprintf("%s: no se pudo renderizar la plantilla: %v", c.Name, err)})
+	}
+	if len(omitidos) > 0 {
+		problems = append(problems, Problem{Message: fmt.Sprintf(
+			"hooks: se omitió %s del wiring porque falta un intérprete Python (python3, python o py en PATH); para habilitarlo instale Python, borre settings.json y vuelva a ejecutar install (settings.json es create-only: nunca se sobrescribe)",
+			strings.Join(omitidos, ", ")), Warning: true})
+	}
+	// Hooks de la plantilla que dependen de Python (render forzado sin
+	// intérprete, T28): si el settings instalado no los tiene pero ahora
+	// hay Python disponible, es aviso con la remediación exacta, no
+	// fallo: el settings es create-only y pudo haberse generado en una
+	// máquina sin Python.
+	_, dependenDePython, err := installer.RenderSettings(fsys, c, home, func() (string, error) {
+		return "", fmt.Errorf("probe sin intérprete (degradación T28)")
+	})
+	if err != nil {
+		return append(problems, Problem{Message: fmt.Sprintf("%s: no se pudo renderizar la plantilla degradada: %v", c.Name, err)})
+	}
+	python := map[string]bool{}
+	for _, nombre := range dependenDePython {
+		python[nombre] = true
 	}
 	var rparsed map[string]any
 	if err := json.Unmarshal(rendered, &rparsed); err != nil {
@@ -516,10 +538,16 @@ func verifySettings(fsys fs.FS, c catalog.Component, dest, home string, opts ins
 	}
 	for event, want := range hookCommands(rparsed["hooks"]) {
 		for _, cmd := range want {
-			if !containsString(declarados[event], cmd) {
-				problems = append(problems, Problem{Message: fmt.Sprintf(
-					"hooks: el wiring instalado no coincide con la plantilla renderizada: falta en %s: %s", event, cmd)})
+			if containsString(declarados[event], cmd) {
+				continue
 			}
+			if nombre := installer.HookScriptName(cmd); python[nombre] {
+				problems = append(problems, Problem{Message: fmt.Sprintf(
+					"hooks: el wiring instalado no tiene %s y ya hay un intérprete Python disponible; para habilitarlo, borre settings.json y vuelva a ejecutar install (settings.json es create-only: nunca se sobrescribe)", nombre), Warning: true})
+				continue
+			}
+			problems = append(problems, Problem{Message: fmt.Sprintf(
+				"hooks: el wiring instalado no coincide con la plantilla renderizada: falta en %s: %s", event, cmd)})
 		}
 	}
 	return problems

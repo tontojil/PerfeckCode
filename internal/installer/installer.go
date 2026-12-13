@@ -8,6 +8,7 @@ package installer
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -37,14 +38,16 @@ type Options struct {
 	// PythonProbe resuelve el intérprete de los hooks Python
 	// ({{PERFECKCODE_PYTHON}} en settings.template.json). Inyectable para
 	// que los tests no dependan del PATH real. nil usa DefaultPythonProbe.
+	// Un probe que falla no aborta el install: degrada solo los hooks que
+	// lo necesitan (T28) y el llamador avisa con los omitidos.
 	PythonProbe func() (string, error)
 }
 
 // DefaultPythonProbe resuelve el intérprete de hooks Python con la
 // precedencia pedida: python3, python, py -3 (el launcher de Windows).
 // Devuelve el comando a escribir en settings.json, no la ruta del
-// binario. Sin ninguno, devuelve error: el llamador aborta el render en
-// vez de escribir un comando roto.
+// binario. Sin ninguno, devuelve error: el render degrada solo los
+// hooks que lo necesitan (T28) en vez de escribir un comando roto.
 func DefaultPythonProbe() (string, error) {
 	for _, cand := range []struct{ look, cmd string }{
 		{"python3", "python3"}, {"python", "python"}, {"py", "py -3"},
@@ -211,18 +214,20 @@ func checkNoSymlink(destino, limite string) error {
 	}
 }
 
-// Install instala el plan en opts. Devuelve los respaldos creados.
-func Install(fsys fs.FS, plan []catalog.Component, opts Options) ([]string, error) {
+// Install instala el plan en opts. Devuelve los respaldos creados y
+// los hooks omitidos por falta de intérprete Python (T28): el render
+// degrada solo los hooks que lo necesitan y el llamador avisa; el
+// install sigue exit 0 y create-only.
+func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []string, omitidosPython []string, err error) {
 	home, ocDir, codexDir, err := opts.Resolve()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	agDir := ResolveAntigravityDir(home, opts.AntigravityDir, opts.Home != "")
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()
 	}
-	var backups []string
 	for _, c := range plan {
 		dest := targetAbs(c, home, ocDir, codexDir, agDir)
 		bound := home
@@ -235,7 +240,7 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) ([]string, erro
 			bound = agDir
 		}
 		if err := checkNoSymlink(dest, bound); err != nil {
-			return backups, err
+			return backups, omitidosPython, err
 		}
 		if c.Kind == catalog.KindSettings {
 			switch _, err := os.Lstat(dest); {
@@ -243,7 +248,7 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) ([]string, erro
 				continue // settings.json existente: intacto, como install.ps1
 			case !os.IsNotExist(err):
 				// Nunca crear (ni pisar) ante un error ambiguo de lectura.
-				return backups, fmt.Errorf("%s: comprobar %s: %w", c.Name, dest, err)
+				return backups, omitidosPython, fmt.Errorf("%s: comprobar %s: %w", c.Name, dest, err)
 			}
 		} else if ComponentEqual(fsys, c, dest) {
 			// Idéntico en contenido: no respaldar ni recopiar, pero sí
@@ -251,26 +256,28 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) ([]string, erro
 			fixPerms(fsys, c, dest)
 			continue
 		} else if bk, err := backup(dest, "backup", now); err != nil {
-			return backups, err
+			return backups, omitidosPython, err
 		} else if bk != "" {
 			backups = append(backups, bk)
 		}
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-			return backups, err
+			return backups, omitidosPython, err
 		}
 		switch c.Kind {
 		case catalog.KindDir:
 			err = copyDir(fsys, c.Source, dest)
 		case catalog.KindSettings:
-			err = writeRendered(fsys, c, dest, home, opts.ProbePython())
+			var omitidos []string
+			omitidos, err = writeRendered(fsys, c, dest, home, opts.ProbePython())
+			omitidosPython = append(omitidosPython, omitidos...)
 		default:
 			err = copyFile(fsys, c.Source, dest)
 		}
 		if err != nil {
-			return backups, fmt.Errorf("%s (%s -> %s): %w", c.Name, c.Source, dest, err)
+			return backups, omitidosPython, fmt.Errorf("%s (%s -> %s): %w", c.Name, c.Source, dest, err)
 		}
 	}
-	return backups, nil
+	return backups, omitidosPython, nil
 }
 
 // fixPerms reaplica filePerm a los archivos ya idénticos en disco.
@@ -307,46 +314,139 @@ func filePerm(name string) os.FileMode {
 // writeRendered escribe un componente KindSettings tras renderizar sus
 // placeholders (T26): {{PERFECKCODE_CLAUDE_HOME}} → el claude home real
 // con barras forward (bash en Windows las acepta) y
-// {{PERFECKCODE_PYTHON}} → el intérprete que resuelve el probe. Un
-// placeholder que no se pueda resolver aborta con error claro: nunca se
-// escribe un comando roto en settings.json.
-func writeRendered(fsys fs.FS, c catalog.Component, dest, home string, probe func() (string, error)) error {
-	rendered, err := RenderSettings(fsys, c, home, probe)
+// {{PERFECKCODE_PYTHON}} → el intérprete que resuelve el probe. Si el
+// probe falla, el render degrada (T28): los hooks cuyo comando necesita
+// Python se omiten del bloque hooks, los hooks de shell se conservan y
+// se devuelven sus nombres para que el llamador avise; nunca se escribe
+// un comando roto en settings.json.
+func writeRendered(fsys fs.FS, c catalog.Component, dest, home string, probe func() (string, error)) ([]string, error) {
+	rendered, omitidos, err := RenderSettings(fsys, c, home, probe)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return writeDest(dest, bytes.NewReader(rendered))
+	return omitidos, writeDest(dest, bytes.NewReader(rendered))
 }
 
 // RenderSettings renderiza la plantilla de un componente KindSettings
 // contra el home destino. La comparten el instalador (escribir) y
 // doctor (comparar lo instalado contra la plantilla RENDERIZADA, nunca
-// la cruda: un install correcto debe verificar verde).
-func RenderSettings(fsys fs.FS, c catalog.Component, home string, probe func() (string, error)) ([]byte, error) {
+// la cruda: un install correcto debe verificar verde). Segundo valor:
+// los hooks omitidos porque el probe no resolvió {{PERFECKCODE_PYTHON}}
+// (T28); vacío si el intérprete se resolvió. Con el probe en fallo,
+// doctor debe comparar contra el MISMO render degradado para que un
+// install sin Python verifique verde.
+func RenderSettings(fsys fs.FS, c catalog.Component, home string, probe func() (string, error)) ([]byte, []string, error) {
 	raw, err := fs.ReadFile(fsys, c.Source)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	claudeHome := filepath.ToSlash(filepath.Join(home, ".claude"))
 	out := bytes.ReplaceAll(raw, []byte("{{PERFECKCODE_CLAUDE_HOME}}"), []byte(claudeHome))
+	var omitidos []string
 	if bytes.Contains(out, []byte("{{PERFECKCODE_PYTHON}}")) {
 		if probe == nil {
 			probe = DefaultPythonProbe
 		}
-		py, err := probe()
-		if err != nil {
-			return nil, fmt.Errorf("%s: no se pudo resolver {{PERFECKCODE_PYTHON}}: %w", c.Name, err)
+		py, perr := probe()
+		if perr == nil {
+			out = bytes.ReplaceAll(out, []byte("{{PERFECKCODE_PYTHON}}"), []byte(py))
+		} else {
+			// T28: sin intérprete no se aborta el install. Se omiten
+			// solo los hooks cuyo comando necesita Python; los hooks de
+			// shell quedan cableados y se informan los omitidos.
+			out, omitidos, err = dropHooksQueNecesitanPython(c, out)
+			if err != nil {
+				return nil, nil, err
+			}
 		}
-		out = bytes.ReplaceAll(out, []byte("{{PERFECKCODE_PYTHON}}"), []byte(py))
 	}
 	if i := bytes.Index(out, []byte("{{")); i >= 0 {
 		fin := bytes.Index(out[i:], []byte("}}"))
 		if fin < 0 {
-			return nil, fmt.Errorf("%s: placeholder sin cerrar en %s", c.Name, c.Source)
+			return nil, nil, fmt.Errorf("%s: placeholder sin cerrar en %s", c.Name, c.Source)
 		}
-		return nil, fmt.Errorf("%s: placeholder desconocido %s en %s", c.Name, out[i:i+fin+2], c.Source)
+		return nil, nil, fmt.Errorf("%s: placeholder desconocido %s en %s", c.Name, out[i:i+fin+2], c.Source)
 	}
-	return out, nil
+	return out, omitidos, nil
+}
+
+// dropHooksQueNecesitanPython quita del bloque hooks las entradas cuyo
+// comando contiene {{PERFECKCODE_PYTHON}} y devuelve los nombres de los
+// hooks omitidos (el script que ejecutaba cada comando, T28). La
+// plantilla debe ser JSON válido: cualquier otra forma queda como
+// fallo del render, nunca como settings roto.
+func dropHooksQueNecesitanPython(c catalog.Component, out []byte) ([]byte, []string, error) {
+	var doc map[string]any
+	if err := json.Unmarshal(out, &doc); err != nil {
+		return nil, nil, fmt.Errorf("%s: la plantilla no es JSON válido: %v", c.Name, err)
+	}
+	hooks, ok := doc["hooks"].(map[string]any)
+	if !ok {
+		return out, nil, nil // sin bloque hooks: nada que degradar
+	}
+	var omitidos []string
+	for event, raw := range hooks {
+		entries, ok := raw.([]any)
+		if !ok {
+			continue
+		}
+		var quedan []any
+		for _, e := range entries {
+			em, ok := e.(map[string]any)
+			if !ok {
+				quedan = append(quedan, e)
+				continue
+			}
+			hs, ok := em["hooks"].([]any)
+			if !ok {
+				quedan = append(quedan, e)
+				continue
+			}
+			var hooksQuedan []any
+			for _, h := range hs {
+				hm, ok := h.(map[string]any)
+				if !ok {
+					hooksQuedan = append(hooksQuedan, h)
+					continue
+				}
+				cmd, _ := hm["command"].(string)
+				if strings.Contains(cmd, "{{PERFECKCODE_PYTHON}}") {
+					omitidos = append(omitidos, HookScriptName(cmd))
+					continue
+				}
+				hooksQuedan = append(hooksQuedan, h)
+			}
+			if len(hooksQuedan) == 0 {
+				continue // entrada sin hooks restantes: fuera
+			}
+			em["hooks"] = hooksQuedan
+			quedan = append(quedan, em)
+		}
+		if len(quedan) == 0 {
+			delete(hooks, event) // evento sin hooks restantes: fuera
+			continue
+		}
+		hooks[event] = quedan
+	}
+	if len(hooks) == 0 {
+		delete(doc, "hooks")
+	}
+	re, err := json.Marshal(doc)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: no se pudo serializar el render degradado: %v", c.Name, err)
+	}
+	return re, omitidos, nil
+}
+
+// HookScriptName identifica el hook de un comando por su script: el
+// último token del comando (el intérprete va primero). Lo comparten
+// installer (omitidos del render) y doctor (avisos de wiring).
+func HookScriptName(cmd string) string {
+	fields := strings.Fields(cmd)
+	if len(fields) == 0 {
+		return cmd
+	}
+	return filepath.Base(fields[len(fields)-1])
 }
 
 func copyFile(fsys fs.FS, source, dest string) error {

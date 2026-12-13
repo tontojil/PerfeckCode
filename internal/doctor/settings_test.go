@@ -18,10 +18,10 @@ func probeFija(v string) func() (string, error) {
 	return func() (string, error) { return v, nil }
 }
 
-// instalarEn instala el plan v1 en un home temporal (y agDir si no es
-// vacío) con probe inyectado, y devuelve las opciones equivalentes para
-// VerifyInstalled.
-func instalarEn(t *testing.T, home, agDir string) installer.Options {
+// instalarEnConProbe instala el plan v1 en un home temporal (y agDir si
+// no es vacío) con un probe Python inyectado, y devuelve las opciones
+// equivalentes para VerifyInstalled.
+func instalarEnConProbe(t *testing.T, home, agDir string, probe func() (string, error)) installer.Options {
 	t.Helper()
 	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
 	if agDir != "" {
@@ -29,15 +29,20 @@ func instalarEn(t *testing.T, home, agDir string) installer.Options {
 	}
 	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
 		CodexDir: filepath.Join(home, ".codex"), AntigravityDir: agDir,
-		Now: time.Date(2026, 6, 7, 8, 9, 10, 0, time.UTC), PythonProbe: probeFija("python3")}
+		Now: time.Date(2026, 6, 7, 8, 9, 10, 0, time.UTC), PythonProbe: probe}
 	plan, err := catalog.Plan("v1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := installer.Install(assets.FS, plan, opts); err != nil {
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}
 	return opts
+}
+
+// instalarEn instala con el probe hermético por defecto.
+func instalarEn(t *testing.T, home, agDir string) installer.Options {
+	return instalarEnConProbe(t, home, agDir, probeFija("python3"))
 }
 
 // settings y hooks de interés para los tests.
@@ -199,7 +204,7 @@ func TestVerifyInstalledResuelveAntigravityComoInstall(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := installer.Install(assets.FS, plan, opts); err != nil {
+			if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 				t.Fatal(err)
 			}
 			problems := VerifyInstalled(assets.FS, "v1", opts)
@@ -216,4 +221,63 @@ func lista(ps []Problem) string {
 		out[i] = p.Message
 	}
 	return strings.Join(out, "\n")
+}
+
+// probeSinPython es el probe hermético de máquina sin intérprete.
+func probeSinPython() func() (string, error) {
+	return func() (string, error) { return "", os.ErrNotExist }
+}
+
+// TestVerifyInstalledAvisaHooksOmitidosSinPython (T28): un install
+// degradado por falta de Python verifica verde con un aviso que nombra
+// el hook omitido; nunca es un fallo (antes T26 hacía abortar el
+// install, luego doctor no podía ni comparar).
+func TestVerifyInstalledAvisaHooksOmitidosSinPython(t *testing.T) {
+	home := t.TempDir()
+	opts := instalarEnConProbe(t, home, "", probeSinPython())
+	problems := VerifyInstalled(assets.FS, "v1", opts)
+	var fallos []Problem
+	for _, p := range problems {
+		if !p.Warning {
+			fallos = append(fallos, p)
+		}
+	}
+	if len(fallos) != 0 {
+		t.Fatalf("doctor debió verificar verde el install degradado; fallos:\n%s", lista(fallos))
+	}
+	if len(problems) != 1 || !strings.Contains(problems[0].Message, "handoff-session-start.py") {
+		t.Fatalf("se esperaba un aviso nombrando handoff-session-start.py; problemas:\n%s", lista(problems))
+	}
+}
+
+// TestVerifyInstalledAvisaHookPythonFaltanteConPython (T28): el
+// settings fue generado en una máquina sin Python y ahora el intérprete
+// está disponible: doctor avisa nombrando el hook y la remediación
+// exacta (settings.json es create-only: borrarlo y reinstalar), nunca
+// es un fallo.
+func TestVerifyInstalledAvisaHookPythonFaltanteConPython(t *testing.T) {
+	home := t.TempDir()
+	instalarEnConProbe(t, home, "", probeSinPython())
+	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
+		CodexDir: filepath.Join(home, ".codex"), PythonProbe: probeFija("python3")}
+	problems := VerifyInstalled(assets.FS, "v1", opts)
+	var fallos []Problem
+	for _, p := range problems {
+		if !p.Warning {
+			fallos = append(fallos, p)
+		}
+	}
+	if len(fallos) != 0 {
+		t.Fatalf("la falta del hook Python debió ser aviso, no fallo:\n%s", lista(fallos))
+	}
+	if len(problems) != 1 {
+		t.Fatalf("se esperaba exactamente un aviso; problemas:\n%s", lista(problems))
+	}
+	msg := problems[0].Message
+	if !strings.Contains(msg, "handoff-session-start.py") {
+		t.Fatalf("el aviso debe nombrar el hook:\n%s", msg)
+	}
+	if !strings.Contains(msg, "borre") || !strings.Contains(msg, "settings.json") || !strings.Contains(msg, "install") {
+		t.Fatalf("el aviso debe explicar la remediación (settings.json es create-only):\n%s", msg)
+	}
 }

@@ -97,6 +97,58 @@ func TestVerifyHelpMatchesFlags(t *testing.T) {
 	}
 }
 
+// TestInstallSinPythonAvisaYExitCero (T28): sin intérprete Python el
+// CLI termina exit 0, imprime un aviso que nombra los hooks omitidos y
+// cómo habilitarlos después, y el settings generado cablea solo los
+// hooks de shell; doctor --installed sobre ese install es verde con
+// aviso (mismo probe inyectado), nunca un fallo.
+func TestInstallSinPythonAvisaYExitCero(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
+	antes := pythonProbe
+	pythonProbe = func() (string, error) { return "", os.ErrNotExist }
+	t.Cleanup(func() { pythonProbe = antes })
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	var out, errb bytes.Buffer
+	if code := Run([]string{"install", "--version", "v1", "--home", home, "--opencode-dir", oc}, &out, &errb); code != 0 {
+		t.Fatalf("install sin Python debió terminar 0: exit %d\nstdout=%s\nstderr=%s", code, out.String(), errb.String())
+	}
+	salida := out.String() + errb.String()
+	if !strings.Contains(salida, "AVISO") || !strings.Contains(salida, "handoff-session-start.py") {
+		t.Fatalf("install debió avisar el hook omitido:\n%s", salida)
+	}
+	if !strings.Contains(salida, "borre") {
+		t.Fatalf("el aviso debe explicar cómo habilitar los hooks después:\n%s", salida)
+	}
+	raw, err := os.ReadFile(filepath.Join(home, ".claude", "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "handoff-session-start.py") {
+		t.Fatalf("sin Python el settings no debió cablear el hook Python:\n%s", raw)
+	}
+	if !strings.Contains(string(raw), "validate-safe-ops.sh") {
+		t.Fatalf("el settings degradado debe conservar los hooks de shell:\n%s", raw)
+	}
+	// Doctor sobre el install degradado: verde con aviso, nunca fallo.
+	out.Reset()
+	errb.Reset()
+	if code := Run([]string{"doctor", "--version", "v1", "--home", home, "--opencode-dir", oc, "--installed"}, &out, &errb); code != 0 {
+		t.Fatalf("doctor sobre install degradado debió terminar 0: exit %d\nstdout=%s\nstderr=%s", code, out.String(), errb.String())
+	}
+	if !strings.Contains(out.String(), "AVISO") || !strings.Contains(out.String(), "handoff-session-start.py") {
+		t.Fatalf("doctor debió avisar el hook omitido:\n%s", out.String())
+	}
+}
+
+// TestUsageDocumentsDegradacionSinPython (T28): la ayuda documenta la
+// degradación y la remediación.
+func TestUsageDocumentsDegradacionSinPython(t *testing.T) {
+	if !strings.Contains(usage, "create-only") {
+		t.Fatal("la ayuda debe documentar que settings.json es create-only y la remediación sin Python")
+	}
+}
+
 // TestInstallAntigravityDirFlag (tabla): --antigravity-dir gana a la
 // env; con --home explícito y sin flag, la env no se honra (instala en
 // <home>/.gemini/config), igual que XDG y CODEX_HOME con --home.

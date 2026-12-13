@@ -22,6 +22,10 @@ import (
 // Version la fija main vía -ldflags -X (mismo patrón que gentle-ai).
 var Version = "dev"
 
+// pythonProbe permite a los tests inyectar la resolución del intérprete
+// de hooks Python (T28, hermético); nil usa DefaultPythonProbe.
+var pythonProbe func() (string, error)
+
 const usage = `perfeckcode - instalador de PerfeckCode (agentes, skills y reglas)
 
 Uso:
@@ -38,14 +42,20 @@ install     Instala el perfil v1 (opencode actual) o v2 (OpenCode 2.0), más
             --home explícito; $ANTIGRAVITY_CONFIG_DIR; el dir legado
             ~/.gemini/antigravity-cli solo si ya existe; ~/.gemini/config).
             Respalda lo existente como .backup-<fecha>; nunca sobrescribe
-            ~/.claude/settings.json (lo crea desde la plantilla si falta).
+            ~/.claude/settings.json (lo crea desde la plantilla si falta,
+            create-only). Sin intérprete Python (python3/python/py) el
+            install NO aborta: omite con un aviso los hooks que lo
+            necesitan (exit 0) y deja cableados los demás.
 doctor      Verifica el contenido embebido; con --installed compara además
             el home destino contra el embed y revisa los hooks declarados
             en <home>/.claude/settings.json: cada comando debe apuntar a
             un archivo existente (fallo si falta la ruta) y un settings
-            sin bloque hooks es aviso, no fallo. Resuelve Antigravity con
-            la misma precedencia que install (--antigravity-dir; --home
-            explícito gana a $ANTIGRAVITY_CONFIG_DIR).
+            sin bloque hooks es aviso, no fallo. Un hook omitido por
+            falta de Python es aviso con la remediación (settings.json es
+            create-only: borrarlo y reinstalar), no un fallo. Resuelve
+            Antigravity con la misma precedencia que install
+            (--antigravity-dir; --home explícito gana a
+            $ANTIGRAVITY_CONFIG_DIR).
 verify      Alias de doctor; acepta los mismos flags (incluido --installed).
 uninstall   Retira lo instalado a .uninstall-<fecha> (o --delete para borrar),
             resolviendo Antigravity con la misma precedencia que install.
@@ -139,7 +149,7 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "ERROR: %v\n", err)
 		return 1
 	}
-	backups, err := installer.Install(assets.FS, plan, installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir})
+	backups, omitidos, err := installer.Install(assets.FS, plan, installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir, PythonProbe: pythonProbe})
 	if err != nil {
 		// Respaldos creados antes del fallo, luego el error: orden claro.
 		for _, b := range backups {
@@ -151,8 +161,22 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 	for _, b := range backups {
 		fmt.Fprintf(stdout, "Respaldo: %s\n", b)
 	}
+	avisoHooksSinPython(stdout, omitidos)
 	fmt.Fprintf(stdout, "Listo. Reinicie opencode, Claude Code, Codex y Antigravity y pruebe: @depurador hola\n")
 	return 0
+}
+
+// avisoHooksSinPython informa los hooks omitidos por falta de
+// intérprete Python (T28): install sigue exit 0, los hooks de shell
+// quedaron cableados y los omitidos se pueden habilitar después
+// (settings.json es create-only: borrarlo y reinstalar).
+func avisoHooksSinPython(stdout io.Writer, omitidos []string) {
+	if len(omitidos) == 0 {
+		return
+	}
+	fmt.Fprintf(stdout, "AVISO: hooks omitidos porque no hay intérprete Python (python3, python o py en PATH): %s.\n"+
+		"Los hooks de shell quedaron cableados. Para habilitar los omitidos después: instale Python, borre ~/.claude/settings.json y vuelva a ejecutar perfeckcode install (settings.json es create-only y nunca se sobrescribe).\n",
+		strings.Join(omitidos, ", "))
 }
 
 func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
@@ -172,7 +196,7 @@ func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
 	problems := doctor.VerifyEmbed(assets.FS)
 	if *installed {
 		problems = append(problems, doctor.VerifyInstalled(assets.FS, normalizeVersion(*version),
-			installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir})...)
+			installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir, PythonProbe: pythonProbe})...)
 	}
 	var fallos []doctor.Problem
 	for _, p := range problems {
