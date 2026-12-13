@@ -69,8 +69,8 @@ func TestSkillsRouting(t *testing.T) {
 		t.Fatalf("no se puede leer %s: %v", skillsRoutingSchema, err)
 	}
 	var schema struct {
-		Schema      string `json:"$schema"`
-		Required    []string `json:"required"`
+		Schema      string                     `json:"$schema"`
+		Required    []string                   `json:"required"`
 		Properties  map[string]json.RawMessage `json:"properties"`
 		Definitions map[string]json.RawMessage `json:"$defs"`
 	}

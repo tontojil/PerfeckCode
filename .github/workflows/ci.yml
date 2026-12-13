@@ -26,6 +26,10 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
+      - name: Gofmt (formato Go)
+        run: |
+          files="$(gofmt -l cmd internal)"
+          test -z "$files" || { echo "Archivos sin formatear (corregir con gofmt -w):"; echo "$files"; exit 1; }
       - name: Go vet
         run: go vet ./...
       - name: Go test
