@@ -7,7 +7,7 @@ description: "Diagramas editoriales como HTML+SVG autocontenido: arquitectura, f
 
 Cree diagramas con calidad editorial como archivos HTML autocontenidos con SVG en linea. Cada diagrama usa un sistema de diseno con roles semanticos, un maximo de 1 a 2 acentos y conectores ortogonales con reglas estrictas. El resultado se abre directo en el navegador, sin build, sin JavaScript y sin imagenes externas.
 
-Basada en `cathrynlavery/diagram-design` v2.6 (licencia MIT). Esta version la condensa, la traduce y la mejora: un solo archivo operativo, sin 40 referencias externas, con seleccion por intencion, snippets listos y checklist ejecutable.
+Basada en `cathrynlavery/diagram-design` v2.6 (licencia MIT). Esta version la condensa, la traduce y la mejora: un archivo operativo central con dos referencias optativas (paletas y patrones semanticos), con seleccion por intencion, snippets listos y checklist ejecutable.
 
 ## Cuando usar
 
@@ -47,6 +47,12 @@ El movimiento de mayor calidad suele ser borrar.
 - Densidad objetivo: 4 de 10. Completo sin necesitar guia. Con mas de 9 nodos, probablemente son dos diagramas: panorama y detalle.
 
 # 2. Seleccion por intencion (41 tipos)
+
+Orden de eleccion, antes de elegir tipo visual:
+
+1. **Patron semantico de comportamiento.** Si el peso del diagrama es conducta, estado, enforcement o riesgo, elija primero un patron de `references/patrones-semanticos.md` y use su tipo visual mas cercano como gramatica de layout. Si ningun patron aplica, siga directo a esta seccion.
+2. **Preset de paleta.** Si el skin por defecto de la seccion 4 no encaja en el documento (spec tecnica, slides, impresion), elija un preset de `references/paletas.md`: `blueprint`, `graphite` o `mono-print`. Los tres aseguran texto de cuerpo a 4.5:1 WCAG.
+3. **Tipo visual.** Recien ahora elija entre los 41 tipos de abajo. El patron y la paleta no suben los limites: aplique el mas estricto entre el presupuesto del patron y el del tipo.
 
 Elija por lo que quiere mostrar, no por el nombre del grafico. Si dos tipos parecen servir, elija el eje dominante y divida el resto en otro diagrama.
 
