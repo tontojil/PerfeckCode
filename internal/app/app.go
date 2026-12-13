@@ -26,7 +26,7 @@ const usage = `perfeckcode - instalador de PerfeckCode (agentes, skills y reglas
 
 Uso:
   perfeckcode install [--version v1|v2] [--home DIR] [--opencode-dir DIR] [--codex-dir DIR]
-  perfeckcode doctor  [--version v1|v2] [--home DIR] [--installed]
+  perfeckcode doctor  [--version v1|v2] [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--installed]
   perfeckcode verify
   perfeckcode uninstall [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--delete]
   perfeckcode version
@@ -128,7 +128,11 @@ func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
 		}
 		return 1
 	}
-	fmt.Fprintln(stdout, "Diagnóstico verde: el contenido embebido es válido.")
+	if *installed {
+		fmt.Fprintln(stdout, "Diagnóstico verde: el contenido embebido es válido y coincide con lo instalado.")
+	} else {
+		fmt.Fprintln(stdout, "Diagnóstico verde: el contenido embebido es válido.")
+	}
 	return 0
 }
 

@@ -60,7 +60,11 @@ export function installOpenCode({ repo, home = homedir(), configDir = join(home,
   }
   // Modo dual: la fuente V2 vive en internal/assets/opencode/v2/; V1 como fallback.
   const v2 = join(repo, "internal/assets/opencode/v2")
-  const source = existsSync(v2) ? v2 : join(repo, "internal/assets/opencode/v1")
+  const v1 = join(repo, "internal/assets/opencode/v1")
+  const source = existsSync(v2) ? v2 : v1
+  if (!existsSync(source)) {
+    throw new Error(`Cannot resolve a valid source under ${repo}: neither internal/assets/opencode/v2 nor internal/assets/opencode/v1 exists.`)
+  }
   const cliPath = join(configDir, "cli.json")
   const prior = existsSync(cliPath) ? JSON.parse(readFileSync(cliPath, "utf8")) : {}
   if (!prior || Array.isArray(prior) || typeof prior !== "object") throw new Error("cli.json must be an object")
