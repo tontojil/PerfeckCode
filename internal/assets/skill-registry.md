@@ -4,7 +4,7 @@ Catalogo central de skills para Claude Code. Las skills se auto-descubren desde
 `~/.claude/skills/` (cada una con su `SKILL.md`). Esta tabla es la referencia rapida:
 escanea triggers ANTES de codear y aplica la skill que calce.
 
-- **Total skills:** 127 (103 base + 24 contrib)
+- **Total skills:** 129 (105 base + 24 contrib)
 - **Fuente:** `~/.claude/skills/` (base en raiz, nuevas en `skills/contrib/`)
 - **Invocacion:** Claude carga la skill por su `name` del frontmatter cuando el contexto calza.
 - **Ultima sync:** 2026-12-13
@@ -17,6 +17,7 @@ escanea triggers ANTES de codear y aplica la skill que calce.
 |---|---|
 | `diseno-api` | Disenar APIs RESTful: status codes, paginacion, versionado, HATEOAS. |
 | `revision-codigo` | Revisar correctness/seguridad/perf/mantenibilidad antes de merge. |
+| `simplify-codebase` | Reducir entropia con autoridad explicita: Survey vs Change, mapa de contratos y lista de preservacion antes de cortar codigo muerto o duplicado. |
 | `recibir-revision` | Recibir comentarios de revisión: verificar antes de implementar, objetar con evidencia, aplicar de uno en uno con test. |
 | `revision-seguridad` | OWASP Top 10, secrets, injection, auth bypass sobre diffs/PRs. |
 | `migraciones-base-datos` | Migraciones zero-downtime, rollback-ready. |
@@ -29,6 +30,7 @@ escanea triggers ANTES de codear y aplica la skill que calce.
 | `pruebas-e2e` | Playwright, Page Object Model, integracion en CI. |
 | `vitest` | Testing unitario e integracion con Vitest: mocking, cobertura, fixtures y filtros. |
 | `test-driven-development` | Disciplina TDD red-green-refactor y prevencion de anti-patrones al implementar features o fixes. |
+| `test-value` | Auditar el valor de las pruebas: conservar, reforzar, eliminar o convertir tests lentos/flaky/duplicados; detecta el supuesto compartido entre implementacion y tests escritos por el mismo agente. |
 | `iniciacion-fuzzing` | AFL++, libFuzzer, ffuf, parameter discovery. |
 | `constructor-mcp` | Crear servidores MCP en Python o TS para herramientas nuevas. |
 | `api-claude` | Referencia API Claude: modelos, precios, streaming, caching. |
