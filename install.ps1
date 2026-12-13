@@ -6,6 +6,7 @@
 param([string]$Version = "V1", [string]$HomeDir = "")
 $ErrorActionPreference = "Stop"
 if ($Version -notin @("V1", "V2", "v1", "v2", "1", "2")) { throw "Version no soportada: $Version (use V1 o V2)" }
+if ($HomeDir -and $HomeDir.StartsWith("-")) { throw "--home requiere una ruta, no '$HomeDir'" }
 if ($PSScriptRoot) { $Repo = $PSScriptRoot } else { $Repo = Split-Path -Parent $MyInvocation.MyCommand.Path }
 
 if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
@@ -15,13 +16,22 @@ if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
 # Binario temporal bajo el repo (no en %TEMP%): AppLocker/antivirus suelen
 # bloquear ejecuciones desde directorios de usuario. La carpeta se borra al salir.
 $BinDir = Join-Path $Repo (".perfeckcode-bin-" + [guid]::NewGuid().ToString("N"))
+try {
+    New-Item -ItemType Directory -Path $BinDir -Force -ErrorAction Stop | Out-Null
+} catch {
+    # Repo de solo lectura: fallback a %TEMP% (si existe) con aviso claro.
+    if (-not $env:TEMP) { throw "No se pudo crear el temporal bajo el repo ni hay TEMP disponible: $($_.Exception.Message)" }
+    $BinDir = Join-Path $env:TEMP ("perfeckcode-bin-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
+}
 $Bin = Join-Path $BinDir "perfeckcode.exe"
 try {
-    New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
     Push-Location -LiteralPath $Repo
     try { & go build -o $Bin ./cmd/perfeckcode } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { throw "go build fallo (codigo $LASTEXITCODE)" }
     $Ver = $Version.ToLowerInvariant()
+    if ($Ver -eq "1") { $Ver = "v1" }
+    if ($Ver -eq "2") { $Ver = "v2" }
     if ($HomeDir) { & $Bin install --version $Ver --home $HomeDir } else { & $Bin install --version $Ver }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {

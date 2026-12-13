@@ -130,10 +130,14 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) ([]string, erro
 			return backups, err
 		}
 		if c.Kind == catalog.KindSettings {
-			if _, err := os.Lstat(dest); err == nil {
+			switch _, err := os.Lstat(dest); {
+			case err == nil:
 				continue // settings.json existente: intacto, como install.ps1
+			case !os.IsNotExist(err):
+				// Nunca crear (ni pisar) ante un error ambiguo de lectura.
+				return backups, fmt.Errorf("%s: comprobar %s: %w", c.Name, dest, err)
 			}
-		} else if componentEqual(fsys, c, dest) {
+		} else if ComponentEqual(fsys, c, dest) {
 			continue // ya idéntico al embed: no respaldar ni recopiar (optimización)
 		} else if bk, err := backup(dest, "backup", now); err != nil {
 			return backups, err
@@ -202,9 +206,10 @@ func writeDest(dest string, in io.Reader) error {
 	}
 }
 
-// componentEqual compara por contenido (sha256) el destino con la fuente
-// del embed: mismo conjunto de archivos y mismos bytes.
-func componentEqual(fsys fs.FS, c catalog.Component, dest string) bool {
+// ComponentEqual compara por contenido (sha256) el destino con la fuente
+// del embed: mismo conjunto de archivos y mismos bytes. Lo comparten el
+// instalador (saltar idénticos) y doctor (verificar lo instalado).
+func ComponentEqual(fsys fs.FS, c catalog.Component, dest string) bool {
 	if c.Kind == catalog.KindDir {
 		want, err1 := hashTreeEmbed(fsys, c.Source)
 		got, err2 := hashTreeDisk(dest)

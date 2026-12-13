@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -176,16 +175,22 @@ func parseFrontmatter(text string) (name, desc string) {
 		return "", ""
 	}
 	blockScalar := false
+	inDesc := false // dentro de description (inline o block scalar)
 	for i := start + 1; i < len(lines); i++ {
 		line := strings.TrimRight(lines[i], "\r")
 		if strings.TrimSpace(line) == "---" {
 			break
 		}
-		if blockScalar && (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) {
-			desc += " " + strings.TrimSpace(line)
-			continue
+		// Continuaciones indentadas: block scalar (>-) o escalar plano
+		// multilínea sin marcador. Ambas pertenecen a description.
+		if inDesc && (blockScalar || strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) && strings.TrimSpace(line) != "" {
+			if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
+				desc += " " + strings.TrimSpace(line)
+				continue
+			}
 		}
 		blockScalar = false
+		inDesc = false
 		key, value, found := strings.Cut(line, ":")
 		if !found {
 			continue
@@ -195,6 +200,7 @@ func parseFrontmatter(text string) (name, desc string) {
 		case "name":
 			name = strings.Trim(value, `"'`)
 		case "description":
+			inDesc = true
 			if value == "" || value == ">" || value == ">-" || value == ">+" || value == "|" || value == "|-" || value == "|+" {
 				// Block scalar explícito (>) o implícito por indentación (sin >).
 				blockScalar = true
@@ -204,36 +210,6 @@ func parseFrontmatter(text string) (name, desc string) {
 		}
 	}
 	return name, strings.TrimSpace(desc)
-}
-
-// countFiles cuenta archivos recursivamente bajo un dir del embed.
-func countFilesEmbed(fsys fs.FS, root string) (int, error) {
-	n := 0
-	err := fs.WalkDir(fsys, root, func(_ string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !d.IsDir() {
-			n++
-		}
-		return nil
-	})
-	return n, err
-}
-
-// countFilesDisk cuenta archivos recursivamente bajo un dir en disco.
-func countFilesDisk(root string) (int, error) {
-	n := 0
-	err := filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !d.IsDir() {
-			n++
-		}
-		return nil
-	})
-	return n, err
 }
 
 // VerifyInstalled comprueba que lo instalado coincide en conteo con el embed.
@@ -257,18 +233,18 @@ func VerifyInstalled(fsys fs.FS, version string, opts installer.Options) []Probl
 			problems = append(problems, Problem{fmt.Sprintf("%s no instalado: %s", c.Name, dest)})
 			continue
 		}
-		if c.Kind == catalog.KindDir {
-			want, werr := countFilesEmbed(fsys, c.Source)
-			got, gerr := countFilesDisk(dest)
-			if werr != nil || gerr != nil {
-				problems = append(problems, Problem{fmt.Sprintf("%s: error contando archivos", c.Name)})
-				continue
-			}
-			if got != want {
-				problems = append(problems, Problem{fmt.Sprintf("%s: instalado tiene %d archivos, el embed %d", c.Name, got, want)})
-			}
-		} else if info.IsDir() {
+		if c.Kind == catalog.KindDir && !info.IsDir() {
+			problems = append(problems, Problem{fmt.Sprintf("%s: se esperaba un directorio en %s", c.Name, dest)})
+			continue
+		}
+		if c.Kind != catalog.KindDir && info.IsDir() {
 			problems = append(problems, Problem{fmt.Sprintf("%s: se esperaba un archivo en %s", c.Name, dest)})
+			continue
+		}
+		// Integridad por contenido (sha256), no solo conteo: detecta
+		// archivos alterados, obsoletos o extra con el mismo conteo.
+		if !installer.ComponentEqual(fsys, c, dest) {
+			problems = append(problems, Problem{fmt.Sprintf("%s: el contenido instalado no coincide con el embed (bytes o archivos extra)", c.Name)})
 		}
 	}
 	return problems

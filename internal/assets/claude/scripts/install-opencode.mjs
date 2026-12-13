@@ -53,6 +53,11 @@ function write(path, bytes) {
 }
 
 export function installOpenCode({ repo, home = homedir(), configDir = join(home, ".config/opencode") }) {
+  // Guard de raíz (paridad con doctor.ps1/doctor.sh): sin internal/assets
+  // el repo está mal resuelto y no se debe instalar desde rutas inventadas.
+  if (!existsSync(join(repo, "internal/assets/opencode"))) {
+    throw new Error(`Cannot resolve repository root from ${repo}: internal/assets/opencode not found. Run from the PerfeckCode tree.`)
+  }
   // Modo dual: la fuente V2 vive en internal/assets/opencode/v2/; V1 como fallback.
   const v2 = join(repo, "internal/assets/opencode/v2")
   const source = existsSync(v2) ? v2 : join(repo, "internal/assets/opencode/v1")
