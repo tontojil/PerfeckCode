@@ -4,3 +4,5 @@
 destino=$1
 echo "Copiando la configuración a $destino"
 cp -r ./config "$destino"
+
+echo "linea añadida para probar el checkpoint"
