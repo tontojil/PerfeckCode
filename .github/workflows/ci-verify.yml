@@ -1,0 +1,182 @@
+# Verificación determinista: no usa IA, no gasta tokens y no depende de OpenRouter.
+#
+# Separado a propósito de `ocr-review.yml`. Estos jobs son los que conviene marcar
+# como obligatorios en la protección de rama; la revisión con IA queda informativa
+# para que una caída del proveedor no bloquee un merge.
+#
+# Cada gate de aquí está medido contra el estado actual del repositorio, así que
+# nace en verde. Solo se usa `actions/checkout`: bash, shellcheck, node y pwsh ya
+# vienen en el runner, lo que evita fijar más acciones de terceros.
+
+name: ci-verify
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-verify-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  syntax:
+    name: Sintaxis (Bash, ShellCheck, PowerShell, Node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Sintaxis de Bash
+        shell: bash
+        run: |
+          # `bash -n` detecta errores de sintaxis sin ejecutar nada. Se exige al
+          # menos un archivo: un glob vacío pasaría el gate sin revisar nada.
+          mapfile -t files < <(git ls-files '*.sh')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::No se encontró ningún script de shell que revisar"
+            exit 1
+          fi
+          failed=0
+          for file in "${files[@]}"; do
+            if ! bash -n "$file"; then
+              echo "::error file=$file::Error de sintaxis en Bash"
+              failed=1
+            fi
+          done
+          echo "Bash: ${#files[@]} archivo(s) revisado(s)"
+          exit "$failed"
+
+      - name: ShellCheck (solo severidad error)
+        shell: bash
+        run: |
+          # Nivel `error` y no `warning`: hoy el repositorio tiene 4 avisos de
+          # nivel warning, y exigirlos convertiría este gate en rojo permanente.
+          mapfile -t files < <(git ls-files '*.sh')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No hay scripts de shell que analizar."
+            exit 0
+          fi
+          shellcheck --severity=error --format=gcc "${files[@]}"
+
+      - name: Sintaxis de PowerShell
+        shell: bash
+        run: |
+          if ! command -v pwsh >/dev/null 2>&1; then
+            echo "::error::pwsh no está disponible en el runner"
+            exit 1
+          fi
+          pwsh -NoProfile -File scripts/check-powershell-syntax.ps1
+
+      - name: Sintaxis de JavaScript
+        shell: bash
+        run: |
+          # `node --check` solo valida sintaxis. Ojo: tres archivos .js de este
+          # repositorio usan sintaxis de módulo, y detectarla en .js requiere
+          # Node >= 22.7. `ubuntu-latest` lo cumple (comprobado en el run de la
+          # PR #6); un runner con Node 20 haría fallar este paso.
+          mapfile -t files < <(git ls-files '*.mjs' '*.js')
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::No se encontró ningún archivo de JavaScript que revisar"
+            exit 1
+          fi
+          failed=0
+          for file in "${files[@]}"; do
+            if ! node --check "$file"; then
+              echo "::error file=$file::Error de sintaxis en JavaScript"
+              failed=1
+            fi
+          done
+          echo "JavaScript: ${#files[@]} archivo(s) revisado(s)"
+          exit "$failed"
+
+  config:
+    name: Configuración (JSON y reglas de revisión)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: JSON válido
+        shell: bash
+        run: |
+          # Los `.jsonc` admiten comentarios y no son JSON estricto: el patrón
+          # `*.json` no los incluye, así que quedan fuera a propósito.
+          node - <<'JS'
+          const { execFileSync } = require('node:child_process');
+          const { readFileSync } = require('node:fs');
+          // execFileSync evita cualquier dependencia del shell al pasar el patrón.
+          const files = execFileSync('git', ['ls-files', '*.json'], { encoding: 'utf8' })
+            .split('\n')
+            .filter(Boolean);
+          let failed = 0;
+          for (const file of files) {
+            try {
+              JSON.parse(readFileSync(file, 'utf8'));
+            } catch (error) {
+              console.log(`::error file=${file}::${error.message}`);
+              failed += 1;
+            }
+          }
+          console.log(`${files.length} archivos JSON, ${failed} con error`);
+          if (files.length === 0) {
+            console.log('::error::No se encontró ningún archivo JSON que revisar');
+            process.exit(1);
+          }
+          if (failed > 0) process.exit(1);
+          JS
+
+      - name: Esquema de .opencodereview/rule.json
+        shell: bash
+        run: |
+          # Guarda las trampas silenciosas del motor de reglas: claves que el
+          # loader ignora sin avisar, reglas que reemplazan las integradas y
+          # patrones que nunca coinciden.
+          node - <<'JS'
+          const { readFileSync } = require('node:fs');
+          const config = JSON.parse(readFileSync('.opencodereview/rule.json', 'utf8'));
+          const problems = [];
+
+          const allowedTop = new Set(['rules', 'include', 'exclude']);
+          for (const key of Object.keys(config)) {
+            if (!allowedTop.has(key)) problems.push(`clave no soportada en la raíz: ${key}`);
+          }
+
+          if (!Array.isArray(config.rules) || config.rules.length === 0) {
+            problems.push('el archivo debe declarar al menos una regla');
+          }
+
+          const allowedEntry = new Set(['path', 'rule', 'merge_system_rule']);
+          (config.rules || []).forEach((entry, index) => {
+            for (const key of Object.keys(entry)) {
+              if (!allowedEntry.has(key)) problems.push(`regla ${index}: clave no soportada ${key}`);
+            }
+            if (typeof entry.rule !== 'string' || entry.rule.trim() === '') {
+              problems.push(`regla ${index}: falta el texto en 'rule'`);
+            }
+            // Sin esto, la regla reemplaza a las integradas en vez de sumarse.
+            if (entry.merge_system_rule !== true) {
+              problems.push(`regla ${index}: falta merge_system_rule: true`);
+            }
+            // Las comas no separan patrones: una lista así nunca coincide.
+            if (typeof entry.path === 'string' && entry.path.includes(',')) {
+              problems.push(`regla ${index}: '${entry.path}' usa comas, que no separan patrones; usa una entrada por patrón`);
+            }
+            // El motor espera una cadena; un array se ignora y nunca coincide.
+            if (entry.path !== undefined && typeof entry.path !== 'string') {
+              problems.push(`regla ${index}: 'path' debe ser una cadena, no ${Array.isArray(entry.path) ? 'un array' : typeof entry.path}`);
+            }
+          });
+
+          // El motor aplica la primera coincidencia, así que el catch-all va al final.
+          const paths = (config.rules || []).map((entry) => entry.path);
+          if (paths.includes('**/*') && paths.lastIndexOf('**/*') !== paths.length - 1) {
+            problems.push("'**/*' debe ser la última regla: el match es del primero que coincide");
+          }
+
+          problems.forEach((problem) => console.log(`::error::${problem}`));
+          if (problems.length > 0) process.exit(1);
+          console.log(`${paths.length} reglas válidas`);
+          JS
