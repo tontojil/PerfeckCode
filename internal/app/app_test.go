@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -210,6 +211,111 @@ func TestInstallAntigravityDirFlag(t *testing.T) {
 func TestUsageDocumentsAntigravityFlag(t *testing.T) {
 	if !strings.Contains(usage, "--antigravity-dir") {
 		t.Fatal("la ayuda debe documentar --antigravity-dir")
+	}
+}
+
+// TestDoctorInstalledSinVersionUsaEstado (regresión del falso FALLO):
+// tras un install v2, `doctor --installed` SIN --version debe terminar 0:
+// el perfil sale del estado de instalación, no del defecto v1 del flag.
+// Antes fallaba con FALLO: opencode-v1-* (verificaba el catálogo completo).
+func TestDoctorInstalledSinVersionUsaEstado(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	run := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := Run(args, &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	if code, o, e := run("install", "--version", "v2", "--home", home, "--opencode-dir", oc); code != 0 {
+		t.Fatalf("install v2: exit %d\nstdout=%s\nstderr=%s", code, o, e)
+	}
+	code, o, e := run("doctor", "--home", home, "--opencode-dir", oc, "--installed")
+	if code != 0 {
+		t.Fatalf("doctor sin --version debió estar verde tras install v2: exit %d\nstdout=%s\nstderr=%s", code, o, e)
+	}
+	if strings.Contains(o+e, "FALLO") {
+		t.Fatalf("doctor no debió reportar fallos:\nstdout=%s\nstderr=%s", o, e)
+	}
+	if !strings.Contains(o, "verde") {
+		t.Fatalf("doctor debió reportar verde:\nstdout=%s", o)
+	}
+}
+
+// TestInstallHomeRelativoComandosAbsolutosYDoctorVerde (e2e de los dos
+// defectos de estandarizacion-refs): con --home RELATIVO, todo comando de
+// hook en el settings generado es absoluto y `doctor --installed --home
+// <relativo>` termina 0 (el estado registra destinos absolutos).
+func TestInstallHomeRelativoComandosAbsolutosYDoctorVerde(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
+	base := t.TempDir()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(base); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(wd) })
+	run := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := Run(args, &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	if code, o, e := run("install", "--version", "v2", "--home", "smoke-home"); code != 0 {
+		t.Fatalf("install con home relativo: exit %d\nstdout=%s\nstderr=%s", code, o, e)
+	}
+	raw, err := os.ReadFile(filepath.Join(base, "smoke-home", ".claude", "settings.json"))
+	if err != nil {
+		t.Fatalf("falta settings.json: %v", err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("settings.json no es JSON válido: %v", err)
+	}
+	hooks, ok := doc["hooks"].(map[string]any)
+	if !ok {
+		t.Fatalf("settings.json no declara hooks:\n%s", raw)
+	}
+	absClaude := filepath.ToSlash(filepath.Join(base, "smoke-home", ".claude"))
+	vistos := 0
+	for _, rawLista := range hooks {
+		lista, ok := rawLista.([]any)
+		if !ok {
+			continue
+		}
+		for _, e := range lista {
+			em, ok := e.(map[string]any)
+			if !ok {
+				continue
+			}
+			hs, ok := em["hooks"].([]any)
+			if !ok {
+				continue
+			}
+			for _, h := range hs {
+				hm, ok := h.(map[string]any)
+				if !ok {
+					continue
+				}
+				cmd, _ := hm["command"].(string)
+				vistos++
+				if !strings.Contains(cmd, absClaude) {
+					t.Fatalf("comando de hook sin el claude home absoluto %s: %q", absClaude, cmd)
+				}
+				for _, tok := range strings.Fields(cmd) {
+					if strings.Contains(tok, "/") && !filepath.IsAbs(filepath.FromSlash(tok)) {
+						t.Fatalf("token de ruta relativa %q en el comando %q", tok, cmd)
+					}
+				}
+			}
+		}
+	}
+	if vistos < 6 {
+		t.Fatalf("se esperaban al menos los 6 hooks cableados, hay %d:\n%s", vistos, raw)
+	}
+	if code, o, e := run("doctor", "--installed", "--home", "smoke-home"); code != 0 {
+		t.Fatalf("doctor con home relativo debió terminar 0: exit %d\nstdout=%s\nstderr=%s", code, o, e)
 	}
 }
 

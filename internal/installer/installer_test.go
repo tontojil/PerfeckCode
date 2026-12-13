@@ -457,6 +457,90 @@ func TestInstallRendersSettingsHooks(t *testing.T) {
 	}
 }
 
+// TestInstallHomeRelativoGeneraComandosAbsolutos (estandarizacion-refs):
+// un --home dado como ruta RELATIVA debe producir comandos de hook
+// ABSOLUTOS en settings.json — un hook invocado desde otro directorio de
+// trabajo no puede apuntar a nada si la ruta va relativa — y el estado
+// debe registrar los destinos en absoluto, no heredar el flag relativo.
+func TestInstallHomeRelativoGeneraComandosAbsolutos(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
+	base := t.TempDir()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(base); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(wd) })
+	opts := installer.Options{Home: "smoke-home",
+		Now: time.Date(2026, 6, 7, 8, 9, 10, 0, time.UTC), PythonProbe: probeFija("python3")}
+	plan, err := catalog.Plan("v2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	absHome := filepath.Join(base, "smoke-home")
+	raw, err := os.ReadFile(filepath.Join(absHome, ".claude", "settings.json"))
+	if err != nil {
+		t.Fatalf("falta settings.json del home relativo: %v", err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("settings.json no es JSON válido: %v", err)
+	}
+	hooks, ok := doc["hooks"].(map[string]any)
+	if !ok {
+		t.Fatalf("settings.json no declara bloque hooks: %s", raw)
+	}
+	absClaude := filepath.ToSlash(filepath.Join(absHome, ".claude"))
+	for event, rawLista := range hooks {
+		lista, ok := rawLista.([]any)
+		if !ok {
+			t.Fatalf("hooks.%s no es una lista", event)
+		}
+		for _, e := range lista {
+			em, ok := e.(map[string]any)
+			if !ok {
+				continue
+			}
+			hs, ok := em["hooks"].([]any)
+			if !ok {
+				continue
+			}
+			for _, h := range hs {
+				hm, ok := h.(map[string]any)
+				if !ok {
+					continue
+				}
+				cmd, _ := hm["command"].(string)
+				if !strings.Contains(cmd, absClaude) {
+					t.Fatalf("hooks.%s: el comando no contiene el claude home absoluto %s: %q", event, absClaude, cmd)
+				}
+				for _, tok := range strings.Fields(cmd) {
+					if !strings.Contains(tok, "/") {
+						continue // intérprete o script por nombre corto
+					}
+					if !filepath.IsAbs(filepath.FromSlash(tok)) {
+						t.Fatalf("hooks.%s: token de ruta RELATIVA %q en el comando %q", event, tok, cmd)
+					}
+				}
+			}
+		}
+	}
+	// El estado también queda en rutas absolutas: doctor y uninstall
+	// comparan contra lo registrado, no contra el flag de la corrida.
+	st, ok, err := installer.LoadState(absHome)
+	if err != nil || !ok {
+		t.Fatalf("estado del home relativo ausente o ilegible (ok=%v): %v", ok, err)
+	}
+	if st.Targets.Home != absHome || !filepath.IsAbs(st.Targets.OpenCode) || !filepath.IsAbs(st.Targets.Codex) {
+		t.Fatalf("destinos del estado no absolutos: %+v", st.Targets)
+	}
+}
+
 // TestInstallDegradaSinPython (T28): si el probe no resuelve
 // {{PERFECKCODE_PYTHON}}, el install NO aborta (antes T26 lo hacía y
 // rompía la entrega completa en hosts sin Python): omite solo los hooks

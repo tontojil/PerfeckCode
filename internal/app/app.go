@@ -76,7 +76,15 @@ doctor      Verifica el contenido embebido; con --installed compara además
             el home destino contra el embed y revisa los hooks declarados
             en <home>/.claude/settings.json: cada comando debe apuntar a
             un archivo existente (fallo si falta la ruta) y un settings
-            sin bloque hooks es aviso, no fallo. Un hook omitido por
+            sin bloque hooks es aviso, no fallo. Con un estado de
+            instalación válido (<home>/.perfeckcode/state.json) verifica
+            SOLO el perfil y los destinos que install registró (el perfil
+            grabado manda: tras un install de un solo perfil, verde sin
+            exigir los componentes del otro); sin estado legible degrada
+            al catálogo completo del perfil con un aviso que nombra la
+            causa (estado ausente o ilegible), y --version pinnear el
+            perfil esperado (v1/v2) por encima del estado o del defecto.
+            Un hook omitido por
             falta de Python es aviso con la remediación (settings.json es
             create-only: borrarlo y reinstalar), no un fallo. Resuelve
             Antigravity con la misma precedencia que install
@@ -401,7 +409,7 @@ func avisoHooksSinPython(stdout io.Writer, omitidos []string) {
 
 func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
 	fs := newFlagSet(name, stdout, stderr)
-	version := fs.String("version", "v1", "perfil para --installed: v1 o v2")
+	version := fs.String("version", "", "perfil esperado con --installed: v1 o v2 (defecto: el perfil grabado en el estado de instalación; sin estado, v1)")
 	home := fs.String("home", "", "home a verificar con --installed")
 	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
 	codexDir := fs.String("codex-dir", "", "dir de Codex (defecto: CODEX_HOME o ~/.codex)")
@@ -415,7 +423,7 @@ func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
 	}
 	problems := doctor.VerifyEmbed(assets.FS)
 	if *installed {
-		problems = append(problems, doctor.VerifyInstalled(assets.FS, normalizeVersion(*version),
+		problems = append(problems, doctor.VerifyInstalled(assets.FS, *version,
 			installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir, PythonProbe: pythonProbe})...)
 	}
 	var fallos []doctor.Problem

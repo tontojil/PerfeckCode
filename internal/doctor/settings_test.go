@@ -22,6 +22,12 @@ func probeFija(v string) func() (string, error) {
 // no es vacío) con un probe Python inyectado, y devuelve las opciones
 // equivalentes para VerifyInstalled.
 func instalarEnConProbe(t *testing.T, home, agDir string, probe func() (string, error)) installer.Options {
+	return instalarPerfilEnConProbe(t, "v1", home, agDir, probe)
+}
+
+// instalarPerfilEnConProbe instala el plan del perfil pedido en un home
+// temporal (y agDir si no es vacío) con un probe Python inyectado.
+func instalarPerfilEnConProbe(t *testing.T, perfil, home, agDir string, probe func() (string, error)) installer.Options {
 	t.Helper()
 	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
 	if agDir != "" {
@@ -29,8 +35,8 @@ func instalarEnConProbe(t *testing.T, home, agDir string, probe func() (string, 
 	}
 	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
 		CodexDir: filepath.Join(home, ".codex"), AntigravityDir: agDir,
-		Now: time.Date(2026, 6, 7, 8, 9, 10, 0, time.UTC), PythonProbe: probe}
-	plan, err := catalog.Plan("v1")
+		Now: time.Date(2026, 6, 7, 8, 9, 10, 0, time.UTC), PythonProbe: probe, Profile: perfil}
+	plan, err := catalog.Plan(perfil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,6 +170,121 @@ func TestVerifyInstalledDetectaWiringAlterado(t *testing.T) {
 // (T4): claude home con barras forward + scripts/run-hook.cmd + el script.
 func rutaCmdTmpl(home, script string) string {
 	return filepath.ToSlash(filepath.Join(home, ".claude", "scripts", "run-hook.cmd")) + " " + script
+}
+
+// TestVerifyInstalledVerdeConEstadoV1yV2 (regresión del falso FALLO):
+// tras un install de UN solo perfil, doctor --installed sin --version debe
+// estar verde con CERO problemas (ni siquiera avisos): el perfil sale del
+// estado de instalación, no del defecto v1 del flag. Antes fallaba con
+// FALLO: opencode-v1-* tras un install v2.
+func TestVerifyInstalledVerdeConEstadoV1yV2(t *testing.T) {
+	for _, perfil := range []string{"v1", "v2"} {
+		t.Run(perfil, func(t *testing.T) {
+			home := t.TempDir()
+			opts := instalarPerfilEnConProbe(t, perfil, home, "", probeFija("python3"))
+			problems := VerifyInstalled(assets.FS, "", opts)
+			if len(problems) != 0 {
+				t.Fatalf("doctor --installed (%s) debió estar verde; problemas:\n%s", perfil, lista(problems))
+			}
+		})
+	}
+}
+
+// TestVerifyInstalledSinEstadoAvisaYVerificaCatalogo: sin estado legible
+// (ausente o corrupto) doctor corre igual, imprime un aviso que nombra la
+// causa y verifica el catálogo completo del perfil (modo de ayer).
+func TestVerifyInstalledSinEstadoAvisaYVerificaCatalogo(t *testing.T) {
+	t.Run("estado ausente", func(t *testing.T) {
+		home := t.TempDir()
+		opts := instalarEn(t, home, "")
+		if err := os.Remove(installer.StatePath(home)); err != nil {
+			t.Fatal(err)
+		}
+		problems := VerifyInstalled(assets.FS, "", opts)
+		if len(problems) != 1 || !problems[0].Warning {
+			t.Fatalf("se esperaba exactamente el aviso de estado; problemas:\n%s", lista(problems))
+		}
+		msg := problems[0].Message
+		if !strings.Contains(msg, installer.StatePath(home)) || !strings.Contains(msg, "no existe") {
+			t.Fatalf("el aviso debe nombrar la ruta del estado y la causa (no existe):\n%s", msg)
+		}
+	})
+	t.Run("estado ilegible", func(t *testing.T) {
+		home := t.TempDir()
+		opts := instalarEn(t, home, "")
+		if err := os.WriteFile(installer.StatePath(home), []byte("{ roto"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		problems := VerifyInstalled(assets.FS, "", opts)
+		if len(problems) != 1 || !problems[0].Warning {
+			t.Fatalf("se esperaba exactamente el aviso de estado; problemas:\n%s", lista(problems))
+		}
+		msg := problems[0].Message
+		if !strings.Contains(msg, installer.StatePath(home)) || !strings.Contains(msg, "JSON") {
+			t.Fatalf("el aviso debe nombrar la ruta del estado y la causa (JSON inválido):\n%s", msg)
+		}
+	})
+}
+
+// TestVerifyInstalledAlteracionFallaNombrandoComponente: alterar un
+// archivo instalado produce exactamente un fallo que nombra ese
+// componente, nada más.
+func TestVerifyInstalledAlteracionFallaNombrandoComponente(t *testing.T) {
+	home := t.TempDir()
+	opts := instalarEn(t, home, "")
+	dest := filepath.Join(home, ".codex", "AGENTS.md")
+	if err := os.WriteFile(dest, []byte("alterado\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	problems := VerifyInstalled(assets.FS, "", opts)
+	var fallos []Problem
+	for _, p := range problems {
+		if !p.Warning {
+			fallos = append(fallos, p)
+		}
+	}
+	if len(fallos) != 1 {
+		t.Fatalf("se esperaba exactamente un fallo; problemas:\n%s", lista(problems))
+	}
+	if !strings.Contains(fallos[0].Message, "codex-agents-md") {
+		t.Fatalf("el fallo debe nombrar el componente alterado:\n%s", fallos[0].Message)
+	}
+}
+
+// TestVerifyInstalledPinV1SobreInstallV2: doctor --installed --version v1
+// sobre un install v2 verifica el conjunto de expectativas v1: los cuatro
+// destinos opencode compartidos se comparan contra las fuentes v1 y
+// difieren, y ningún componente compartido (claude, codex, antigravity)
+// se reporta por error.
+func TestVerifyInstalledPinV1SobreInstallV2(t *testing.T) {
+	home := t.TempDir()
+	opts := instalarPerfilEnConProbe(t, "v2", home, "", probeFija("python3"))
+	problems := VerifyInstalled(assets.FS, "v1", opts)
+	var fallos []Problem
+	for _, p := range problems {
+		if !p.Warning {
+			fallos = append(fallos, p)
+		}
+	}
+	if len(fallos) != 4 {
+		t.Fatalf("se esperaban 4 fallos (el conjunto v1 sobre un install v2); problemas:\n%s", lista(problems))
+	}
+	for _, nombre := range []string{"opencode-v1-agents-md", "opencode-v1-config", "opencode-v1-agents", "opencode-v1-commands"} {
+		encontrado := false
+		for _, f := range fallos {
+			if strings.Contains(f.Message, nombre) {
+				encontrado = true
+			}
+		}
+		if !encontrado {
+			t.Fatalf("falta el componente %s; fallos:\n%s", nombre, lista(fallos))
+		}
+	}
+	for _, f := range fallos {
+		if strings.Contains(f.Message, "codex") || strings.Contains(f.Message, "claude") || strings.Contains(f.Message, "antigravity") {
+			t.Fatalf("componente compartido reportado por error:\n%s", f.Message)
+		}
+	}
 }
 
 // TestVerifyInstalledResuelveAntigravityComoInstall (T27): doctor resuelve

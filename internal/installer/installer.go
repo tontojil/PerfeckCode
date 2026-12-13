@@ -144,7 +144,26 @@ func (o Options) PruneDest(dest string, source BackupSource) error {
 	return err
 }
 
-// Resolve devuelve Home, OpenCodeDir y CodexDir efectivos.
+// absBestEffort devuelve p como ruta absoluta. Mejor esfuerzo: si
+// filepath.Abs falla (p. ej. el dir de trabajo desapareció), p queda como
+// estaba. La usan Resolve y RenderSettings: un --home dado como ruta
+// relativa debe producir destinos, estado y comandos de hook absolutos —
+// un hook invocado desde otro directorio de trabajo no puede apuntar a
+// nada si la ruta va relativa.
+func absBestEffort(p string) string {
+	if filepath.IsAbs(p) {
+		return p
+	}
+	if abs, err := filepath.Abs(p); err == nil {
+		return abs
+	}
+	return p
+}
+
+// Resolve devuelve Home, OpenCodeDir y CodexDir efectivos, todos
+// absolutos: con --home relativo, el estado, el lock y los comandos de
+// hook quedan anclados a la ruta real y no al directorio de trabajo de
+// la corrida.
 func (o Options) Resolve() (string, string, string, error) {
 	home := o.Home
 	if home == "" {
@@ -179,7 +198,9 @@ func (o Options) Resolve() (string, string, string, error) {
 	}
 	// Clean: un --home con barra final rompía la comparación de límite
 	// del chequeo anti-symlink (nunca coincidía y subía hasta la raíz).
-	return filepath.Clean(home), filepath.Clean(oc), filepath.Clean(cx), nil
+	// absBestEffort: un --home relativo se resuelve contra el dir de
+	// trabajo de la corrida para que todo lo derivado sea absoluto.
+	return absBestEffort(filepath.Clean(home)), absBestEffort(filepath.Clean(oc)), absBestEffort(filepath.Clean(cx)), nil
 }
 
 // ResolveAntigravityDir resuelve el dir de configuración de Antigravity.
@@ -923,7 +944,10 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 	if err != nil {
 		return nil, nil, err
 	}
-	agDir := ResolveAntigravityDir(home, opts.AntigravityDir, opts.Home != "")
+	// absBestEffort: un --antigravity-dir relativo no debe dejar un
+	// destino relativo en el estado ni en el árbol instalado. La
+	// resolución interna ya es absoluta si el home lo es (Resolve).
+	agDir := absBestEffort(ResolveAntigravityDir(home, opts.AntigravityDir, opts.Home != ""))
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()
@@ -1126,13 +1150,16 @@ func writeRendered(fsys fs.FS, c catalog.Component, dest, home string, probe fun
 // los hooks omitidos porque el probe no resolvió {{PERFECKCODE_PYTHON}}
 // (T28); vacío si el intérprete se resolvió. Con el probe en fallo,
 // doctor debe comparar contra el MISMO render degradado para que un
-// install sin Python verifique verde.
+// install sin Python verifique verde. El home se resuelve ABSOLUTO
+// (absBestEffort) antes de sustituir {{PERFECKCODE_CLAUDE_HOME}}, con
+// barras forward: un --home relativo jamás deja comandos de hook
+// relativos en settings.json.
 func RenderSettings(fsys fs.FS, c catalog.Component, home string, probe func() (string, error)) ([]byte, []string, error) {
 	raw, err := fs.ReadFile(fsys, c.Source)
 	if err != nil {
 		return nil, nil, err
 	}
-	claudeHome := filepath.ToSlash(filepath.Join(home, ".claude"))
+	claudeHome := filepath.ToSlash(filepath.Join(absBestEffort(home), ".claude"))
 	out := bytes.ReplaceAll(raw, []byte("{{PERFECKCODE_CLAUDE_HOME}}"), []byte(claudeHome))
 	var omitidos []string
 	if bytes.Contains(out, []byte("{{PERFECKCODE_PYTHON}}")) {

@@ -39,6 +39,8 @@ Cada install escribe un **estado** versionado en `<home>/.perfeckcode/state.json
 
 Un **lock** `<home>/.perfeckcode/install.lock` rechaza un segundo `install` o `uninstall` simultáneo sobre los mismos destinos resueltos con un mensaje claro (la operación viva refresca el latido tras cada componente, así que un lock sin latido reciente — o cuyo pid ya no existe, como tras un kill o un corte de luz — se recupera solo; si prefiere forzarlo a mano, borre el archivo del lock). Un destino que **ya es un enlace simbólico** (no solo un padre simbólico) se rechaza con error: jamás se escribe a través de un enlace. Y si `~/.codex/config.toml` ya existe y define `mcp_servers` en forma inline (`mcp_servers = {…}`) o punteada (`mcp_servers.x = …`), se rechaza la fusión con un aviso que nombra la tabla: el archivo queda intacto (create-only) y la fusión exige encabezados `[mcp_servers.<nombre>]`.
 
+`doctor --installed` usa ese mismo estado para delimitar qué verifica: con él comprueba solo el perfil y los destinos que `install` registró (verde tras un install de un solo perfil, sin exigir los componentes del otro); sin estado legible verifica el catálogo completo del perfil con un aviso que nombra la causa (estado ausente o ilegible), y `--version v1|v2` pinnear a mano el perfil esperado por encima del estado o del defecto.
+
 ## Respaldos: listar y podar
 
 ```bash

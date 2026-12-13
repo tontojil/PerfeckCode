@@ -413,20 +413,83 @@ func parseFrontmatter(text string) (name, desc string) {
 	return name, strings.TrimSpace(desc)
 }
 
-// VerifyInstalled comprueba que lo instalado coincide con el embed.
-// El árbol de Antigravity se resuelve como install/uninstall (T27):
-// con el dir explícito y la explicitud del home, no solo la env, para
-// no verificar otro árbol cuando hay --home y $ANTIGRAVITY_CONFIG_DIR.
-func VerifyInstalled(fsys fs.FS, version string, opts installer.Options) []Problem {
-	plan, err := catalog.Plan(version)
-	if err != nil {
-		return []Problem{{Message: err.Error()}}
+// normalizePerfil normaliza el perfil pedido igual que app.normalizeVersion
+// ("2"→v2, "1"→v1, vacío→v1): doctor acepta lo mismo que install.
+func normalizePerfil(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	switch v {
+	case "v2", "2":
+		return "v2"
+	case "v1", "1", "":
+		return "v1"
+	default:
+		return v
 	}
+}
+
+// VerifyInstalled comprueba que lo instalado coincide con el embed.
+// T10 (estandarizacion-refs): con un estado de instalación legible
+// (<home>/.perfeckcode/state.json) verifica SOLO el perfil y los
+// destinos que install registró: el perfil sale del estado grabado (un
+// --version explícito lo pinnear por encima, para comprobar a mano qué
+// perfil quedó instalado) y los destinos se resuelven con los targets
+// grabados, no con los flags de esta corrida. Sin estado legible
+// (ausente o corrupto) degrada al comportamiento de catálogo — el plan
+// completo del perfil — con un aviso que nombra la causa, para que la
+// discrepancia sea explicable. El árbol de Antigravity se resuelve como
+// install/uninstall (T27) en el modo catálogo.
+func VerifyInstalled(fsys fs.FS, version string, opts installer.Options) []Problem {
 	home, ocDir, codexDir, err := opts.Resolve()
 	if err != nil {
 		return []Problem{{Message: err.Error()}}
 	}
 	agDir := installer.ResolveAntigravityDir(home, opts.AntigravityDir, opts.Home != "")
+	state, found, serr := installer.LoadState(home)
+	if serr != nil || !found {
+		motivo := "no existe"
+		if serr != nil {
+			motivo = serr.Error()
+		}
+		perfil := version
+		if perfil == "" {
+			perfil = "v1"
+		}
+		perfil = normalizePerfil(perfil)
+		plan, perr := catalog.Plan(perfil)
+		if perr != nil {
+			return []Problem{{Message: perr.Error()}}
+		}
+		aviso := Problem{Warning: true, Message: fmt.Sprintf(
+			"no hay estado de instalación legible en %s (%s): se verifica el catálogo completo del perfil %s; los hallazgos pueden incluir componentes que install no escribió",
+			installer.StatePath(home), motivo, perfil)}
+		return append([]Problem{aviso}, verifyPlan(fsys, plan, home, ocDir, codexDir, agDir, opts)...)
+	}
+	// Con estado: el perfil grabado manda; --version explícito lo pinnear.
+	perfil := state.Profile
+	if version != "" {
+		perfil = version
+	}
+	if perfil == "" {
+		perfil = "v1"
+	}
+	perfil = normalizePerfil(perfil)
+	plan, perr := catalog.Plan(perfil)
+	if perr != nil {
+		return []Problem{{Message: perr.Error()}}
+	}
+	// Los destinos se resuelven con los targets grabados por install:
+	// el estado es la verdad de dónde se instaló, aunque esta corrida
+	// pase otros flags de resolución.
+	t := state.Targets
+	return verifyPlan(fsys, plan, t.Home, t.OpenCode, t.Codex, t.Antigravity, opts)
+}
+
+// verifyPlan verifica un plan contra los destinos resueltos. Lo
+// comparten el modo estado (targets grabados por install) y el modo
+// catálogo (flags de esta corrida). KindSettings siempre pasa por
+// verifySettings (create-only: puede existir sin haber sido escrito por
+// install).
+func verifyPlan(fsys fs.FS, plan []catalog.Component, home, ocDir, codexDir, agDir string, opts installer.Options) []Problem {
 	var problems []Problem
 	for _, c := range plan {
 		dest := installer.TargetAbsWith(c, home, ocDir, codexDir, agDir)
