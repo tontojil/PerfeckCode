@@ -117,6 +117,134 @@ func VerifyEmbed(fsys fs.FS) []Problem {
 	problems = append(problems, verifySkills(fsys)...)
 	problems = append(problems, verifyCodexAgents(fsys)...)
 	problems = append(problems, verifyAntigravityAgents(fsys)...)
+	problems = append(problems, verifyAgentDrift(fsys)...)
+	return problems
+}
+
+// bodyAfterFrontmatter devuelve el cuerpo (trim) tras el fence de cierre
+// del frontmatter YAML, normalizando CRLF.
+func bodyAfterFrontmatter(text string) string {
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
+		return ""
+	}
+	for i := 1; i < len(lines); i++ {
+		if strings.TrimSpace(lines[i]) == "---" {
+			return strings.TrimSpace(strings.Join(lines[i+1:], "\n"))
+		}
+	}
+	return ""
+}
+
+// codexInstructions extrae el literal multilínea de developer_instructions
+// del TOML de un agente Codex (mismo formato que escribe gen-agents.mjs).
+func codexInstructions(text string) string {
+	t := strings.ReplaceAll(text, "\r\n", "\n")
+	const marker = "developer_instructions = '''\n"
+	i := strings.Index(t, marker)
+	if i < 0 {
+		return ""
+	}
+	rest := t[i+len(marker):]
+	j := strings.Index(rest, "\n'''")
+	if j < 0 {
+		return ""
+	}
+	return strings.TrimSpace(rest[:j])
+}
+
+// verifyAgentDrift es la puerta de drift de agentes (T5): claude/agents es
+// la fuente única y los demás árboles se derivan de ella. antigravity y
+// codex los genera gen-agents.mjs (cuerpo completo); opencode v1 embebe
+// el cuerpo completo con su propio frontmatter; opencode v2 usa wrappers
+// que apuntan a ~/.claude/agents/<nombre>.md (más agentes propios V2 sin
+// base en claude, que se dejan fuera de la comparación). Los mensajes
+// nombran al agente ofensor y qué lado derivó.
+func verifyAgentDrift(fsys fs.FS) []Problem {
+	var problems []Problem
+	base := map[string]string{}
+	entries, err := fs.ReadDir(fsys, "claude/agents")
+	if err != nil {
+		return []Problem{{fmt.Sprintf("claude/agents: no legible (%v)", err)}}
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
+			continue
+		}
+		raw, err := fs.ReadFile(fsys, "claude/agents/"+e.Name())
+		if err != nil {
+			problems = append(problems, Problem{fmt.Sprintf("claude/agents/%s: no legible", e.Name())})
+			continue
+		}
+		base[strings.TrimSuffix(e.Name(), ".md")] = bodyAfterFrontmatter(string(raw))
+	}
+	// Igualdad de set y de cuerpo para los árboles espejo exactos.
+	espejos := []struct {
+		dir, ext, lado string
+		cuerpo         func(string) string
+	}{
+		{"antigravity/agents", ".md", "antigravity", bodyAfterFrontmatter},
+		{"codex/agents", ".toml", "codex", codexInstructions},
+		{"opencode/v1/agents", ".md", "opencode v1", bodyAfterFrontmatter},
+	}
+	for _, m := range espejos {
+		entries, err := fs.ReadDir(fsys, m.dir)
+		if err != nil {
+			problems = append(problems, Problem{fmt.Sprintf("%s: no legible (%v)", m.dir, err)})
+			continue
+		}
+		vistos := map[string]bool{}
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), m.ext) {
+				continue
+			}
+			name := strings.TrimSuffix(e.Name(), m.ext)
+			vistos[name] = true
+			cuerpoBase, enBase := base[name]
+			if !enBase {
+				problems = append(problems, Problem{fmt.Sprintf("%s/%s: extra, no existe en claude/agents (drift en %s)", m.dir, e.Name(), m.lado)})
+				continue
+			}
+			raw, err := fs.ReadFile(fsys, m.dir+"/"+e.Name())
+			if err != nil {
+				problems = append(problems, Problem{fmt.Sprintf("%s/%s: no legible", m.dir, e.Name())})
+				continue
+			}
+			if m.cuerpo(string(raw)) != cuerpoBase {
+				problems = append(problems, Problem{fmt.Sprintf("%s/%s: el cuerpo no coincide con claude/agents/%s.md (drift en %s)", m.dir, e.Name(), name, m.lado)})
+			}
+		}
+		for name := range base {
+			if !vistos[name] {
+				problems = append(problems, Problem{fmt.Sprintf("%s/%s%s: falta, derivado de claude/agents (drift en %s)", m.dir, name, m.ext, m.lado)})
+			}
+		}
+	}
+	// opencode v2: wrapper de apuntador. Si el cuerpo referencia la base
+	// de claude, debe apuntar a su propio agente, no a otro.
+	entries, err = fs.ReadDir(fsys, "opencode/v2/agents")
+	if err != nil {
+		problems = append(problems, Problem{fmt.Sprintf("opencode/v2/agents: no legible (%v)", err)})
+	} else {
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
+				continue
+			}
+			raw, err := fs.ReadFile(fsys, "opencode/v2/agents/"+e.Name())
+			if err != nil {
+				problems = append(problems, Problem{fmt.Sprintf("opencode/v2/agents/%s: no legible", e.Name())})
+				continue
+			}
+			name := strings.TrimSuffix(e.Name(), ".md")
+			body := bodyAfterFrontmatter(string(raw))
+			if !strings.Contains(body, "claude/agents/") {
+				continue // agente propio V2 (perfeck y similares)
+			}
+			if !strings.Contains(body, "claude/agents/"+name+".md") {
+				problems = append(problems, Problem{fmt.Sprintf("opencode/v2/agents/%s: el apuntador debe referenciar claude/agents/%s.md (drift en opencode v2)", e.Name(), name)})
+			}
+		}
+	}
 	return problems
 }
 
