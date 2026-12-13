@@ -576,8 +576,53 @@ func TestInstallHomeRelativoGeneraComandosAbsolutos(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("estado del home relativo ausente o ilegible (ok=%v): %v", ok, err)
 	}
-	if st.Targets.Home != absHome || !filepath.IsAbs(st.Targets.OpenCode) || !filepath.IsAbs(st.Targets.Codex) {
+	if !filepath.IsAbs(st.Targets.Home) || !filepath.IsAbs(st.Targets.OpenCode) || !filepath.IsAbs(st.Targets.Codex) {
 		t.Fatalf("destinos del estado no absolutos: %+v", st.Targets)
+	}
+	// macOS: el tmpdir vive detrás de un symlink (/var -> /private/var)
+	// y la resolución del instalador (absBestEffort -> filepath.Abs ->
+	// os.Getwd) registra la forma REAL de la ruta; comparar el texto
+	// contra absHome rompe aunque ambos lados sean absolutos y apunten
+	// al mismo directorio. La aserción portable: mismos directorios
+	// reales de ambos lados (EvalSymlinks en cada lado).
+	esperados := []struct {
+		nombre    string
+		got, want string
+	}{
+		{"Home", st.Targets.Home, absHome},
+		{"OpenCode", st.Targets.OpenCode, filepath.Join(absHome, ".config", "opencode")},
+		{"Codex", st.Targets.Codex, filepath.Join(absHome, ".codex")},
+	}
+	for _, e := range esperados {
+		if got, want := rutaRealTolerante(e.got), rutaRealTolerante(e.want); got != want {
+			t.Fatalf("destino %s del estado apunta a otro directorio real: got %q want %q", e.nombre, got, want)
+		}
+	}
+}
+
+// rutaRealTolerante resuelve p con filepath.EvalSymlinks; si p aún no
+// existe en disco (target registrado que este plan no llegó a crear),
+// resuelve el ancestro existente más profundo y vuelve a montar el
+// resto encima, para que la comparación por forma real siga funcionando.
+func rutaRealTolerante(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	partes := []string{}
+	dir := filepath.Clean(p)
+	for {
+		if r, err := filepath.EvalSymlinks(dir); err == nil {
+			for i := len(partes) - 1; i >= 0; i-- {
+				r = filepath.Join(r, partes[i])
+			}
+			return r
+		}
+		partes = append(partes, filepath.Base(dir))
+		padre := filepath.Dir(dir)
+		if padre == dir {
+			return p // se llegó a la raíz sin poder resolver nada
+		}
+		dir = padre
 	}
 }
 

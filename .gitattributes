@@ -8,6 +8,15 @@
 # Políglota bash/cmd: el ending LF es load-bearing porque lo ejecutan /bin/sh y cmd.exe
 *.cmd text eol=lf
 
+# Código y contratos: LF obligatorio. Con core.autocrlf=true (el default
+# de los runners windows-latest) un checkout materializaba CRLF en *.go
+# y gofmt -l rechazaba todo el árbol; los workflows y los JSON de
+# contratos no deben poder derivar a CRLF tampoco.
+*.go text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+
 # Binarios de documentos y medios
 *.png binary
 *.jpg binary
