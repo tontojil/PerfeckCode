@@ -42,12 +42,15 @@ func TestRunFullCycle(t *testing.T) {
 		}
 		return code
 	}
-	run("install", "--version", "v1", "--home", home)
-	run("doctor", "--version", "v1", "--home", home, "--installed")
+	// --opencode-dir explícito: con solo --home, un XDG_CONFIG_HOME seteado
+	// en el entorno (CI) movería opencode fuera del home temporal.
+	ocDir := filepath.Join(home, ".config", "opencode")
+	run("install", "--version", "v1", "--home", home, "--opencode-dir", ocDir)
+	run("doctor", "--version", "v1", "--home", home, "--opencode-dir", ocDir, "--installed")
 	if _, err := os.Stat(filepath.Join(home, ".config", "opencode", "agents", "tonto-jil.md")); err != nil {
 		t.Fatalf("falta agente instalado: %v", err)
 	}
-	run("uninstall", "--home", home)
+	run("uninstall", "--home", home, "--opencode-dir", ocDir)
 	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); err != nil {
 		t.Fatalf("uninstall no debe tocar settings.json: %v", err)
 	}
