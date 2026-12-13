@@ -76,6 +76,165 @@ func TestUninstallPodaSuFamiliaYDejaBackups(t *testing.T) {
 	}
 }
 
+// TestUninstallSoloLoDeHuellaCoincidente (T8/T10): con un estado válido,
+// uninstall retira SOLO las rutas registradas cuya huella coincide; una
+// ruta registrada que cambió desde el install queda en su lugar con un
+// informe que la nombra, y un archivo extranjero jamás se toca.
+func TestUninstallSoloLoDeHuellaCoincidente(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	opts := installer.Options{Home: home, OpenCodeDir: oc, Now: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
+		PythonProbe: func() (string, error) { return "python3", nil }}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	// Un archivo dentro de un dir registrado cambia (edición del usuario).
+	agents := filepath.Join(oc, "agents")
+	if err := os.WriteFile(filepath.Join(agents, "tonto-jil.md"), []byte("editado por el usuario"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Un archivo registrado (KindFile) cambia.
+	codexAgents := filepath.Join(home, ".codex", "AGENTS.md")
+	if err := os.WriteFile(codexAgents, []byte("editado"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Un archivo extranjero en el home (nunca fue destino ni registro).
+	extranjero := filepath.Join(home, "mio.txt")
+	if err := os.WriteFile(extranjero, []byte("mío"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var avisos []string
+	uopts := uninstall.Options{Options: opts}
+	uopts.Warn = func(m string) { avisos = append(avisos, m) }
+	removed, err := uninstall.Run(uopts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) == 0 {
+		t.Fatal("debió retirar las rutas sin cambios")
+	}
+	// Lo modificado queda en su lugar.
+	if _, err := os.Stat(agents); err != nil {
+		t.Fatalf("el dir con una edición del usuario debió quedar en su lugar: %v", err)
+	}
+	if _, err := os.Stat(codexAgents); err != nil {
+		t.Fatalf("el archivo modificado debió quedar en su lugar: %v", err)
+	}
+	if _, err := os.Stat(extranjero); err != nil {
+		t.Fatalf("lo extranjero jamás se toca: %v", err)
+	}
+	// Con informe que nombra cada ruta modificada.
+	for _, modificado := range []string{agents, codexAgents} {
+		hubo := false
+		for _, a := range avisos {
+			if strings.Contains(a, modificado) && strings.Contains(a, "cambió") {
+				hubo = true
+			}
+		}
+		if !hubo {
+			t.Fatalf("se esperaba un aviso de cambio que nombre %s: %v", modificado, avisos)
+		}
+	}
+	// Las rutas sin cambios sí se retiraron (p. ej. commands de opencode).
+	if _, err := os.Stat(filepath.Join(oc, "commands")); !os.IsNotExist(err) {
+		t.Fatal("el dir registrado sin cambios debió retirarse")
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); err != nil {
+		t.Fatalf("uninstall no debe tocar settings.json: %v", err)
+	}
+}
+
+// TestEstadoCorruptoDegradaACatalogo (T10): un estado ilegible degrada
+// al comportamiento de catálogo con un aviso en voz alta que nombra la
+// ruta del estado y el catálogo; la retirada por catálogo corre igual.
+func TestEstadoCorruptoDegradaACatalogo(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	opts := installer.Options{Home: home, OpenCodeDir: oc, Now: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC),
+		PythonProbe: func() (string, error) { return "python3", nil }}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(installer.StatePath(home), []byte("{corrupto"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var avisos []string
+	uopts := uninstall.Options{Options: opts}
+	uopts.Warn = func(m string) { avisos = append(avisos, m) }
+	removed, err := uninstall.Run(uopts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) == 0 {
+		t.Fatal("la degradación al catálogo debía retirar igual")
+	}
+	hubo := false
+	for _, a := range avisos {
+		if strings.Contains(a, "catálogo") && strings.Contains(a, ".perfeckcode") {
+			hubo = true
+		}
+	}
+	if !hubo {
+		t.Fatalf("se esperaba un aviso de degradación que nombre el estado y el catálogo: %v", avisos)
+	}
+	if _, err := os.Stat(filepath.Join(oc, "agents")); !os.IsNotExist(err) {
+		t.Fatal("el comportamiento de catálogo debía retirar agents")
+	}
+}
+
+// TestEstadoAusenteDegradaACatalogo (T10): sin estado (p. ej. un install
+// previo al registro, o borrado a mano) uninstall degrada al catálogo
+// avisando en voz alta; nada se adivina.
+func TestEstadoAusenteDegradaACatalogo(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	opts := installer.Options{Home: home, OpenCodeDir: oc, Now: time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC),
+		PythonProbe: func() (string, error) { return "python3", nil }}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(installer.StatePath(home)); err != nil {
+		t.Fatal(err)
+	}
+	var avisos []string
+	uopts := uninstall.Options{Options: opts}
+	uopts.Warn = func(m string) { avisos = append(avisos, m) }
+	removed, err := uninstall.Run(uopts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) == 0 {
+		t.Fatal("la degradación al catálogo debía retirar igual")
+	}
+	hubo := false
+	for _, a := range avisos {
+		if strings.Contains(a, "catálogo") {
+			hubo = true
+		}
+	}
+	if !hubo {
+		t.Fatalf("se esperaba un aviso de degradación al catálogo: %v", avisos)
+	}
+	if _, err := os.Stat(filepath.Join(oc, "agents")); !os.IsNotExist(err) {
+		t.Fatal("el comportamiento de catálogo debía retirar agents")
+	}
+}
+
 // cuentaFamiliaF cuenta los miembros con forma exacta de una familia
 // junto a dest (espejo del criterio interno; helper local del paquete).
 func cuentaFamiliaF(t *testing.T, dest, familia string) int {

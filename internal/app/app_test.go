@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/tontojil/perfeckcode/internal/installer"
 )
 
 // TestExitCodes fija el contrato de códigos: uso incorrecto (sin
@@ -516,6 +518,48 @@ func TestBackupsPrune(t *testing.T) {
 			t.Fatalf("quedaron %d, se esperaba solo el fijado", n)
 		}
 	})
+}
+
+// ===== T8/T10: estado, lock y propiedad en el CLI =====
+
+// TestUsageDocumentsEstadoYPropiedad: la ayuda documenta el estado, el
+// lock, la reanudación y la propiedad del uninstall.
+func TestUsageDocumentsEstadoYPropiedad(t *testing.T) {
+	for _, aguja := range []string{".perfeckcode/state.json", ".perfeckcode/install.lock", "huella"} {
+		if !strings.Contains(usage, aguja) {
+			t.Fatalf("la ayuda debe documentar %q", aguja)
+		}
+	}
+}
+
+// TestUninstallEstadoCorruptoAvisa (CLI): con un estado corrupto, el
+// uninstall termina 0 e imprime un AVISO en stdout que nombra el estado
+// y el comportamiento de catálogo; la retirada corre igual.
+func TestUninstallEstadoCorruptoAvisa(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	run := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := Run(args, &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	if code, out, errb := run("install", "--version", "v1", "--home", home, "--opencode-dir", oc); code != 0 {
+		t.Fatalf("install: exit %d\nstdout=%s\nstderr=%s", code, out, errb)
+	}
+	if err := os.WriteFile(installer.StatePath(home), []byte("{corrupto"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errb := run("uninstall", "--home", home, "--opencode-dir", oc)
+	if code != 0 {
+		t.Fatalf("uninstall con estado corrupto debía terminar 0: exit %d\nstdout=%s\nstderr=%s", code, out, errb)
+	}
+	if !strings.Contains(out, "AVISO") || !strings.Contains(out, "catálogo") {
+		t.Fatalf("se esperaba un AVISO de degradación al catálogo:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(oc, "agents")); !os.IsNotExist(err) {
+		t.Fatal("el comportamiento de catálogo debía retirar agents")
+	}
 }
 
 // TestUsageDocumentsBackups: la ayuda documenta el comando y su poda.

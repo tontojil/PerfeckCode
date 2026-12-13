@@ -52,7 +52,19 @@ install     Instala el perfil v1 (opencode actual) o v2 (OpenCode 2.0), más
             respaldo más reciente no se crea otro árbol. Sin intérprete
             Python (python3/python/py) el install NO aborta: omite con un
             aviso los hooks que lo necesitan (exit 0) y deja cableados los
-            demás.
+            demás. T10: registra lo instalado en <home>/.perfeckcode/state.json
+            (estado versionado con los destinos resueltos, la versión de
+            la herramienta, el perfil y la huella sha256 de cada ruta
+            escrita), de forma atómica y tras cada componente: si el
+            install se interrumpe, volver a ejecutarlo reanuda en vez de
+            empezar de cero. Un lock <home>/.perfeckcode/install.lock
+            rechaza un segundo install/uninstall simultáneo sobre los
+            mismos destinos con un mensaje claro (un lock huérfano, sin latido reciente, se recupera solo). Un destino
+            que YA es un enlace simbólico (no solo un padre simbólico) se
+            rechaza con error. Si ~/.codex/config.toml ya existe y define
+            mcp_servers en forma inline o punteada, se rechaza la fusión
+            con un aviso que nombra la tabla (el archivo queda intacto:
+            create-only).
 doctor      Verifica el contenido embebido; con --installed compara además
             el home destino contra el embed y revisa los hooks declarados
             en <home>/.claude/settings.json: cada comando debe apuntar a
@@ -66,10 +78,19 @@ doctor      Verifica el contenido embebido; con --installed compara además
 verify      Alias de doctor; acepta los mismos flags (incluido --installed).
 uninstall   Retira lo instalado a .uninstall-<fecha> (o --delete para borrar),
             resolviendo Antigravity con la misma precedencia que install.
-            No toca settings.json ni los respaldos .backup-*. Con la misma
-            retención automática: cada destino conserva como máximo 5
-            árboles .uninstall-* (se eliminan los más viejos; los
-            .backup-* quedan intactos).
+            No toca settings.json ni los respaldos .backup-*. T8/T10: con
+            un estado válido (<home>/.perfeckcode/state.json) retira SOLO
+            las rutas registradas cuyo contenido coincide con la huella
+            sha256 grabada en el install: lo modificado desde el install
+            se informa y se deja en su lugar, y los archivos extranjeros
+            jamás se tocan. Sin estado válido (o corrupto) degrada al
+            comportamiento de catálogo con un aviso en voz alta (los
+            destinos del catálogo pueden incluir archivos creados o
+            modificados por el usuario). Con la misma retención
+            automática: cada destino conserva como máximo 5 árboles
+            .uninstall-* (se eliminan los más viejos; los .backup-*
+            quedan intactos). El mismo lock de install rechaza
+            operaciones simultáneas sobre los mismos destinos.
 backups     Lista los respaldos .backup-<fecha> y los árboles reversibles
             .uninstall-<fecha> de los destinos resueltos (misma precedencia
             que install). Con --prune poda: sin valor deja la retención por
@@ -288,7 +309,7 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "ERROR: %v\n", err)
 		return 1
 	}
-	backups, omitidos, err := installer.Install(assets.FS, plan, installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir, PythonProbe: pythonProbe,
+	backups, omitidos, err := installer.Install(assets.FS, plan, installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir, ToolVersion: Version, Profile: normalizeVersion(*version), PythonProbe: pythonProbe,
 		Warn: func(aviso string) { fmt.Fprintf(stdout, "AVISO: %s\n", aviso) }})
 	if err != nil {
 		// Respaldos creados antes del fallo, luego el error: orden claro.

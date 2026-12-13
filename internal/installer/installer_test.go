@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -967,5 +968,358 @@ func TestInstalaCmdEjecutable(t *testing.T) {
 	}
 	if runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
 		t.Fatalf("run-hook.cmd sin bit de ejecución (modo %v)", info.Mode())
+	}
+}
+
+// ===== T8/T10: estado, propiedad, lock, symlink y config.toml =====
+
+// rutaLock es la ruta documentada del lock de una familia de destinos
+// anclada en home (docs/quickstart.md).
+func rutaLock(home string) string { return filepath.Join(home, ".perfeckcode", "install.lock") }
+
+// TestEstadoRegistraLoInstalado (T10): el install escribe un estado
+// versionado en <home>/.perfeckcode/state.json con los destinos
+// resueltos, la versión de la herramienta, el perfil, marcas de tiempo
+// y la huella sha256 de cada ruta escrita (dir, archivo y settings);
+// el lock queda liberado al terminar.
+func TestEstadoRegistraLoInstalado(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	ag := filepath.Join(home, ".gemini", "config")
+	opts := installer.Options{Home: home, OpenCodeDir: oc, ToolVersion: "test-1", Profile: "v1",
+		Now: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), PythonProbe: probeFija("python3")}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(installer.StatePath(home))
+	if err != nil {
+		t.Fatalf("falta el estado %s: %v", installer.StatePath(home), err)
+	}
+	var st installer.StateFile
+	if err := json.Unmarshal(raw, &st); err != nil {
+		t.Fatalf("el estado no es JSON válido: %v", err)
+	}
+	if st.Version != 1 {
+		t.Fatalf("versión de estado = %d, se esperaba 1", st.Version)
+	}
+	if st.ToolVersion != "test-1" || st.Profile != "v1" {
+		t.Fatalf("tool_version/perfil = %q/%q, se esperaba test-1/v1", st.ToolVersion, st.Profile)
+	}
+	if st.Targets.Home != home || st.Targets.OpenCode != oc || st.Targets.Codex != filepath.Join(home, ".codex") || st.Targets.Antigravity != ag {
+		t.Fatalf("destinos registrados = %+v", st.Targets)
+	}
+	if st.CreatedAt.IsZero() || st.UpdatedAt.IsZero() {
+		t.Fatal("el estado debe llevar marcas de tiempo")
+	}
+	if len(st.Files) != len(plan) {
+		t.Fatalf("el estado registra %d rutas, se esperaban %d (una por componente del plan)", len(st.Files), len(plan))
+	}
+	agents := filepath.Join(oc, "agents")
+	if e, ok := st.Files[agents]; !ok || e.Kind != "dir" {
+		t.Fatalf("entrada de %s = %+v (¿presente? %v), se esperaba kind dir", agents, e, ok)
+	}
+	if e, ok := st.Files[filepath.Join(home, ".claude", "settings.json")]; !ok || e.Kind != "settings" {
+		t.Fatalf("entrada de settings.json = %+v (¿presente? %v), se esperaba kind settings", e, ok)
+	}
+	if e, ok := st.Files[filepath.Join(home, ".codex", "AGENTS.md")]; !ok || e.Kind != "file" {
+		t.Fatalf("entrada de codex/AGENTS.md = %+v (¿presente? %v), se esperaba kind file", e, ok)
+	}
+	for _, e := range st.Files {
+		if len(e.Sha256) != 64 {
+			t.Fatalf("huella no sha256 hex de 64: %q", e.Sha256)
+		}
+	}
+	// La huella registrada de un dir coincide con el contenido real.
+	if h, err := installer.PathHash(agents); err != nil || h != st.Files[agents].Sha256 {
+		t.Fatalf("huella de %s: registrada %q, real %q (err %v)", agents, st.Files[agents].Sha256, h, err)
+	}
+	// El lock quedó liberado.
+	if _, err := os.Lstat(rutaLock(home)); !os.IsNotExist(err) {
+		t.Fatal("el lock debió liberarse al terminar el install")
+	}
+}
+
+// TestInterrupcionYReanudacion (T10): una corrida interrumpida (aquí,
+// un plan truncado que emula el corte entre componentes) deja el estado
+// escrito tras cada componente con solo lo completado; la reanudación
+// (corrida completa) termina lo que falta y el estado queda completo,
+// sin duplicados ni arrastre.
+func TestInterrupcionYReanudacion(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	opts := installer.Options{Home: home, OpenCodeDir: oc, Now: time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC), PythonProbe: probeFija("python3")}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Corte después de 3 componentes.
+	if _, _, err := installer.Install(assets.FS, plan[:3], opts); err != nil {
+		t.Fatal(err)
+	}
+	st, found, err := installer.LoadState(home)
+	if err != nil || !found {
+		t.Fatalf("el estado debió existir tras la corrida interrumpida: found=%v err=%v", found, err)
+	}
+	if len(st.Files) != 3 {
+		t.Fatalf("tras el corte el estado registra %d rutas, se esperaban 3: %v", len(st.Files), st.Files)
+	}
+	// Lo que no llegó a escribirse no está (el 4º componente).
+	cuarto := installer.TargetAbsWith(plan[3], home, oc, filepath.Join(home, ".codex"),
+		installer.ResolveAntigravityDir(home, "", true))
+	if _, err := os.Stat(cuarto); !os.IsNotExist(err) {
+		t.Fatalf("la corrida interrumpida no debió escribir %s", cuarto)
+	}
+	// Reanudar: la corrida completa completa lo que falta.
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatalf("reanudar: %v", err)
+	}
+	st2, found, err := installer.LoadState(home)
+	if err != nil || !found {
+		t.Fatalf("el estado debió sobrevivir a la reanudación: found=%v err=%v", found, err)
+	}
+	if len(st2.Files) != len(plan) {
+		t.Fatalf("tras reanudar el estado registra %d rutas, se esperaban %d", len(st2.Files), len(plan))
+	}
+	if _, err := os.Stat(cuarto); err != nil {
+		t.Fatalf("la reanudación debió escribir %s: %v", cuarto, err)
+	}
+}
+
+// TestLockRechazaSegundaOperacion (T10): con un lock vivo tomado, un
+// segundo install y un uninstall fallan con un mensaje claro que nombra
+// el lock, sin tocar nada; liberado el lock, ambos corren.
+func TestLockRechazaSegundaOperacion(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	release, err := installer.AcquireLock(home, time.Minute)
+	if err != nil {
+		t.Fatalf("tomar el lock: %v", err)
+	}
+	if _, err := installer.AcquireLock(home, time.Minute); err == nil {
+		t.Fatal("un segundo AcquireLock debía fallar")
+	}
+	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"), PythonProbe: probeFija("python3")}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err == nil {
+		t.Fatal("un install con el lock vivo debió rechazarse")
+	} else if !strings.Contains(err.Error(), "lock") || !strings.Contains(err.Error(), rutaLock(home)) {
+		t.Fatalf("el error debe nombrar el lock y su ruta: %v", err)
+	}
+	if _, err := uninstall.Run(uninstall.Options{Options: opts}); err == nil {
+		t.Fatal("un uninstall con el lock vivo debió rechazarse")
+	}
+	// Nada se escribió bajo el home destino: el rechazo es previo.
+	if _, err := os.Stat(filepath.Join(home, ".claude")); !os.IsNotExist(err) {
+		t.Fatal("el install rechazado no debía escribir nada")
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatalf("tras liberar el lock el install debía correr: %v", err)
+	}
+}
+
+// TestLockHuerfanoSeRecupera (T10): un lock sin latido reciente
+// (mtime viejo, fuera de la ventana de caducidad) se recupera y la
+// operación corre; al terminar queda liberado.
+func TestLockHuerfanoSeRecupera(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Dir(rutaLock(home)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rutaLock(home), []byte(`{"pid":424242,"started_at":"2026-01-01T00:00:00Z","heartbeat":"2026-01-01T00:00:00Z"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	viejo := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(rutaLock(home), viejo, viejo); err != nil {
+		t.Fatal(err)
+	}
+	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"), PythonProbe: probeFija("python3")}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatalf("un lock huérfano debía recuperarse: %v", err)
+	}
+	if _, err := os.Lstat(rutaLock(home)); !os.IsNotExist(err) {
+		t.Fatal("el lock huérfano debió liberarse al terminar")
+	}
+}
+
+// TestLockConPidMuertoSeRecupera (T10): un lock que registra un pid que
+// ya no existe es huérfano DE INMEDIATO, aunque su mtime sea reciente —
+// un install interrumpido (kill, corte de luz) se reanuda sin esperar
+// la ventana de latido.
+func TestLockConPidMuertoSeRecupera(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	// Un pid muerto garantizado: proceso hijo corto ya recolectado.
+	var cmd *exec.Cmd
+	if runtime.GOOS == "windows" {
+		cmd = exec.Command("cmd", "/c", "exit")
+	} else {
+		cmd = exec.Command("sh", "-c", "exit")
+	}
+	if err := cmd.Start(); err != nil {
+		t.Skipf("no se pudo lanzar un proceso corto: %v", err)
+	}
+	pid := cmd.Process.Pid
+	_ = cmd.Wait() // terminado y recolectado: pid muerto
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Dir(rutaLock(home)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lock := fmt.Sprintf(`{"pid":%d,"started_at":"%s"}`, pid, time.Now().UTC().Format(time.RFC3339))
+	if err := os.WriteFile(rutaLock(home), []byte(lock), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"), PythonProbe: probeFija("python3")}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatalf("un lock con pid muerto debía recuperarse de inmediato: %v", err)
+	}
+	if _, err := os.Lstat(rutaLock(home)); !os.IsNotExist(err) {
+		t.Fatal("el lock del pid muerto debió liberarse al terminar")
+	}
+}
+
+// TestDestinoSymlinkRechazado (T8): un componente cuyo PROPIO destino es
+// un symlink (no solo un padre) se rechaza con error claro, y nada se
+// escribe a través del enlace.
+func TestDestinoSymlinkRechazado(t *testing.T) {
+	t.Run("dir de destino", func(t *testing.T) {
+		t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+		home := t.TempDir()
+		oc := filepath.Join(home, ".config", "opencode")
+		if err := os.MkdirAll(oc, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		real := filepath.Join(home, "real")
+		if err := os.MkdirAll(real, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, filepath.Join(oc, "agents")); err != nil {
+			t.Skipf("no se pudo crear el symlink (probablemente sin privilegio): %v", err)
+		}
+		opts := installer.Options{Home: home, OpenCodeDir: oc, PythonProbe: probeFija("python3")}
+		plan, err := catalog.Plan("v1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = installer.Install(assets.FS, plan, opts)
+		if err == nil {
+			t.Fatal("un destino simbólico debió rechazarse")
+		}
+		if !strings.Contains(err.Error(), "enlace simbólico") || !strings.Contains(err.Error(), "agents") {
+			t.Fatalf("el error debe nombrar el symlink y el destino: %v", err)
+		}
+		// Nada se escribió a través del enlace.
+		if vacio, rerr := os.ReadDir(real); rerr != nil || len(vacio) != 0 {
+			t.Fatalf("no debía escribirse a través del symlink: %v", rerr)
+		}
+	})
+	t.Run("settings.json de destino", func(t *testing.T) {
+		t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+		home := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		real := filepath.Join(home, "settings-real.json")
+		if err := os.WriteFile(real, []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, filepath.Join(home, ".claude", "settings.json")); err != nil {
+			t.Skipf("no se pudo crear el symlink (probablemente sin privilegio): %v", err)
+		}
+		opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"), PythonProbe: probeFija("python3")}
+		plan, err := catalog.Plan("v1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = installer.Install(assets.FS, plan, opts)
+		if err == nil {
+			t.Fatal("un settings.json simbólico debió rechazarse")
+		}
+		if !strings.Contains(err.Error(), "enlace simbólico") {
+			t.Fatalf("el error debe nombrar el symlink: %v", err)
+		}
+		// El destino del enlace sigue con su contenido original.
+		if got, rerr := os.ReadFile(real); rerr != nil || string(got) != "{}" {
+			t.Fatalf("no debía escribirse a través del symlink: %q (%v)", got, rerr)
+		}
+	})
+}
+
+// TestCodexConfigInlineRechazada (T8): un config.toml del usuario que ya
+// define mcp_servers en forma inline o punteada se detecta y se rechaza
+// la fusión con un aviso que nombra la tabla; el archivo queda byte a
+// byte intacto (hoy create-only: nada se agrega). Con encabezados de
+// tabla [mcp_servers.x] no hay aviso.
+func TestCodexConfigInlineRechazada(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	cases := []struct {
+		name        string
+		contenido   string
+		quiereAviso bool
+	}{
+		{"inline", "# nota del usuario\nmcp_servers = { x = { url = \"https://x\" } }\n", true},
+		{"punteada", "mcp_servers.x = { url = \"https://x\" }\n", true},
+		{"encabezados", "[mcp_servers.x]\nurl = \"https://x\"\n", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			cx := filepath.Join(home, ".codex")
+			if err := os.MkdirAll(cx, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			dest := filepath.Join(cx, "config.toml")
+			if err := os.WriteFile(dest, []byte(tc.contenido), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			var avisos []string
+			opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"), PythonProbe: probeFija("python3"),
+				Warn: func(m string) { avisos = append(avisos, m) }}
+			plan, err := catalog.Plan("v1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(dest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tc.contenido {
+				t.Fatalf("config.toml del usuario debió quedar byte a byte intacto; quedó:\n%s", got)
+			}
+			hubo := false
+			for _, a := range avisos {
+				if strings.Contains(a, "mcp_servers") && strings.Contains(a, "config.toml") {
+					hubo = true
+				}
+			}
+			if tc.quiereAviso && !hubo {
+				t.Fatalf("se esperaba un aviso que nombre mcp_servers y config.toml: %v", avisos)
+			}
+			if !tc.quiereAviso && hubo {
+				t.Fatalf("con encabezados de tabla no debía haber aviso: %v", avisos)
+			}
+		})
 	}
 }

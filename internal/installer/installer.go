@@ -16,8 +16,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/tontojil/perfeckcode/internal/catalog"
@@ -59,6 +61,22 @@ type Options struct {
 	// para tests. nil usa os.RemoveAll. El --delete de uninstall no pasa
 	// por aquí: usa os.RemoveAll directamente.
 	RemoveAll func(string) error
+
+	// ToolVersion es la versión de la herramienta que corre el install,
+	// grabada en el estado (T10). Vacío queda como ""; el CLI pasa
+	// app.Version (main la fija con -ldflags -X).
+	ToolVersion string
+
+	// Profile es el perfil instalado en la corrida ("v1" o "v2"),
+	// grabado en el estado (T10) para saber con qué flags se instaló.
+	// Informacional: el plan lo arma el llamador.
+	Profile string
+
+	// LockStaleAfter es la ventana de caducidad del lock (T10): un lock
+	// sin latido reciente por más que esto se considera huérfano y se
+	// recupera. 0 o negativo usa DefaultLockStaleAfter. Inyectable para
+	// tests.
+	LockStaleAfter time.Duration
 }
 
 // DefaultPythonProbe resuelve el intérprete de hooks Python con la
@@ -441,33 +459,11 @@ func ListBackups(dest string) ([]BackupEntry, error) {
 // compuesto de gentle-ai). Vacío si no se puede leer: sin clave no hay
 // dedup y se respalda normalmente.
 func contentKey(path string) string {
-	info, err := os.Lstat(path)
+	key, err := PathHash(path)
 	if err != nil {
 		return ""
 	}
-	if !info.IsDir() {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return ""
-		}
-		sum := sha256.Sum256(raw)
-		return fmt.Sprintf("%x", sum)
-	}
-	tree, err := hashTreeDisk(path)
-	if err != nil {
-		return ""
-	}
-	rels := make([]string, 0, len(tree))
-	for rel := range tree {
-		rels = append(rels, rel)
-	}
-	sort.Strings(rels)
-	var sb strings.Builder
-	for _, rel := range rels {
-		fmt.Fprintf(&sb, "%s:%x\n", rel, tree[rel])
-	}
-	composite := sha256.Sum256([]byte(sb.String()))
-	return fmt.Sprintf("%x", composite)
+	return key
 }
 
 // newestChecksum devuelve el checksum del respaldo más nuevo de la
@@ -534,13 +530,18 @@ func backup(destino, sufijo string, t time.Time, source BackupSource, opts Optio
 }
 
 // checkNoSymlink rechaza destinos cuyo padre (dentro del límite) sea un
-// enlace simbólico: copiaría fuera del destino sin aviso. El límite es
-// la raíz de la Route: el home para Claude, OpenCodeDir para opencode
-// (puede vivir fuera del home vía XDG_CONFIG_HOME), CodexDir para Codex
-// y el dir de Antigravity para su Route (puede vivir fuera vía env o
-// flag).
+// enlace simbólico — y también un destino que YA SEA un symlink (T8):
+// copiarlo lo reemplazaría o escribiría a través del enlace, fuera del
+// árbol propio. El límite es la raíz de la Route: el home para Claude,
+// OpenCodeDir para opencode (puede vivir fuera del home vía
+// XDG_CONFIG_HOME), CodexDir para Codex y el dir de Antigravity para su
+// Route (puede vivir fuera vía env o flag).
 func checkNoSymlink(destino, limite string) error {
 	limite = filepath.Clean(limite)
+	// El destino mismo también puede ser un symlink, no solo un padre.
+	if info, err := os.Lstat(destino); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("destino con enlace simbólico, instale manualmente: %s", destino)
+	}
 	for dir := filepath.Dir(destino); ; dir = filepath.Dir(dir) {
 		if info, err := os.Lstat(dir); err == nil && info.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("destino con padre simbólico, instale manualmente: %s", dir)
@@ -551,10 +552,360 @@ func checkNoSymlink(destino, limite string) error {
 	}
 }
 
+// ===== Estado de instalación, propiedad y lock (T10, T8) =====
+//
+// Diseño tomado (MIT) de dos referencias, no de su código textual:
+//   - Gentleman-Programming/gentle-ai, internal/managedownership/ledger.go:
+//     un ledger JSON versionado de rutas → sha256, tolerante a ledger
+//     ausente, que prueba qué escribió la herramienta.
+//   - microsoft/tgrep, scripts/agent/install.py: lock entre operaciones,
+//     allowlist exacta de desinstalación y negativa a tocar una entrada
+//     no propia.
+//
+// El estado vive en <home>/.perfeckcode/state.json (documentado en
+// docs/quickstart.md). La ubicación se justifica así: el home es la raíz
+// común a todas las Routes y el ancla del lock; un dir .perfeckcode
+// propio no lo reclama otra herramienta (a diferencia de .claude o
+// .codex) y vivir DENTRO del home aísla el estado con --home igual que
+// los destinos: un install --home X graba y encuentra su estado ahí, y
+// un uninstall sin --home no lo encuentra y degrada avisando, jamás
+// adivinando.
+
+const (
+	// StateDirName es el dir de estado de PerfeckCode dentro del home.
+	StateDirName = ".perfeckcode"
+	// stateFileName y lockFileName viven dentro de StateDirName.
+	stateFileName = "state.json"
+	lockFileName  = "install.lock"
+)
+
+// StateVersion es la única versión de estado que LoadState acepta.
+const StateVersion = 1
+
+// DefaultLockStaleAfter es la ventana de caducidad del lock por defecto:
+// una operación viva refresca el latido tras cada componente, así que un
+// lock sin latido dentro de esta ventana es un proceso muerto.
+const DefaultLockStaleAfter = 10 * time.Minute
+
+// StateEntry registra un destino escrito: su Kind (dir, file o settings)
+// y la huella sha256 del contenido grabado (archivo: bytes; directorio:
+// compuesto ordenado, la misma clave que la dedup de respaldos).
+type StateEntry struct {
+	Kind   string `json:"kind"`
+	Sha256 string `json:"sha256"`
+}
+
+// StateTargets son los destinos resueltos que usó la corrida: con qué
+// flags y entorno se instaló (T10), sin depender de repetirlos.
+type StateTargets struct {
+	Home        string `json:"home"`
+	OpenCode    string `json:"opencode"`
+	Codex       string `json:"codex"`
+	Antigravity string `json:"antigravity"`
+}
+
+// StateFile es el estado de instalación: qué escribió esta herramienta,
+// dónde, con qué versión y cuándo. Es un ledger de propiedad: uninstall
+// solo retira lo registrado y solo si la huella coincide.
+type StateFile struct {
+	Version     int                   `json:"version"`
+	ToolVersion string                `json:"tool_version"`
+	Profile     string                `json:"profile,omitempty"`
+	CreatedAt   time.Time             `json:"created_at"`
+	UpdatedAt   time.Time             `json:"updated_at"`
+	Targets     StateTargets          `json:"targets"`
+	Files       map[string]StateEntry `json:"files"`
+}
+
+// StatePath devuelve la ruta del estado de la familia de destinos
+// anclada en home: <home>/.perfeckcode/state.json.
+func StatePath(home string) string {
+	return filepath.Join(home, StateDirName, stateFileName)
+}
+
+func lockPathOf(home string) string {
+	return filepath.Join(home, StateDirName, lockFileName)
+}
+
+// LoadState lee el estado de home. Estado ausente: (cero, false, nil) —
+// no es error. Estado corrupto, no regular o de versión no soportada:
+// (cero, false, err); el llamador decide degradar avisando (uninstall
+// vuelve al comportamiento de catálogo, install lo reescribe).
+func LoadState(home string) (StateFile, bool, error) {
+	var cero StateFile
+	path := StatePath(home)
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return cero, false, nil
+	}
+	if err != nil {
+		return cero, false, fmt.Errorf("comprobar el estado %s: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return cero, false, fmt.Errorf("el estado %s no es un archivo regular", path)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return cero, false, fmt.Errorf("leer el estado %s: %w", path, err)
+	}
+	var st StateFile
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return cero, false, fmt.Errorf("el estado %s no es JSON válido: %w", path, err)
+	}
+	if st.Version != StateVersion || st.Files == nil {
+		return cero, false, fmt.Errorf("el estado %s tiene versión %d o formato inválido (se admite %d con \"files\")", path, st.Version, StateVersion)
+	}
+	return st, true, nil
+}
+
+// saveState escribe el estado COMPLETO de forma atómica (temporal en el
+// mismo dir + rename): jamás queda un estado a medio escribir, y una
+// escritura interrumpida deja el estado anterior intacto.
+func saveState(home string, st StateFile) error {
+	path := StatePath(home)
+	if err := checkNoSymlink(path, home); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeDest(path, bytes.NewReader(append(raw, '\n')))
+}
+
+// PathHash calcula la huella de contenido de una ruta: sha256 de los
+// bytes para un archivo y compuesto ordenado "rel:hash\n" para un
+// directorio. Un symlink o una ruta ilegible devuelven error: sin
+// lectura no hay prueba de contenido. Lo comparten install (grabar),
+// la dedup de respaldos y uninstall (comparar).
+func PathHash(path string) (string, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("%s es un enlace simbólico", path)
+	}
+	if !info.IsDir() {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return "", err
+		}
+		sum := sha256.Sum256(raw)
+		return fmt.Sprintf("%x", sum), nil
+	}
+	tree, err := hashTreeDisk(path)
+	if err != nil {
+		return "", err
+	}
+	rels := make([]string, 0, len(tree))
+	for rel := range tree {
+		rels = append(rels, rel)
+	}
+	sort.Strings(rels)
+	var sb strings.Builder
+	for _, rel := range rels {
+		fmt.Fprintf(&sb, "%s:%x\n", rel, tree[rel])
+	}
+	composite := sha256.Sum256([]byte(sb.String()))
+	return fmt.Sprintf("%x", composite), nil
+}
+
+// ===== Lock entre operaciones (T10) =====
+
+// lockRecord es el contenido del lock: quién lo tomó. El latido es el
+// mtime del archivo (la operación viva lo refresca tras cada
+// componente), así que un lock ilegible se juzga igual.
+type lockRecord struct {
+	Pid       int       `json:"pid"`
+	StartedAt time.Time `json:"started_at"`
+}
+
+// AcquireLock toma el lock exclusivo de la familia de destinos anclada
+// en home (<home>/.perfeckcode/install.lock): mientras otro install o
+// uninstall esté activo sobre los mismos destinos, un segundo intento
+// falla con un mensaje claro. Un lock huérfano — sin latido dentro de
+// staleAfter (<=0 usa DefaultLockStaleAfter) — se recupera. Devuelve
+// release, idempotente y seguro ante un lock ya recuperado por otro.
+func AcquireLock(home string, staleAfter time.Duration) (func() error, error) {
+	if staleAfter <= 0 {
+		staleAfter = DefaultLockStaleAfter
+	}
+	path := lockPathOf(home)
+	if err := checkNoSymlink(path, home); err != nil {
+		return nil, err
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, fmt.Errorf("crear %s: %w", dir, err)
+	}
+	mine := lockRecord{Pid: os.Getpid(), StartedAt: time.Now().UTC()}
+	raw, err := json.Marshal(mine)
+	if err != nil {
+		return nil, err
+	}
+	raw = append(raw, '\n')
+	for intento := 0; ; intento++ {
+		f, aerr := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if aerr == nil {
+			if _, werr := f.Write(raw); werr != nil {
+				f.Close()
+				os.Remove(path)
+				return nil, fmt.Errorf("escribir el lock %s: %w", path, werr)
+			}
+			if cerr := f.Close(); cerr != nil {
+				os.Remove(path)
+				return nil, fmt.Errorf("cerrar el lock %s: %w", path, cerr)
+			}
+			var liberado bool
+			return func() error {
+				if liberado {
+					return nil
+				}
+				liberado = true
+				// Solo se elimina si seguimos siendo el dueño: un lock
+				// huérfano pudo ser recuperado por otro proceso mientras
+				// tanto, y ese lock ya no es nuestro.
+				actual, ok, rerr := readLock(path)
+				if rerr == nil && ok && actual == mine {
+					if rerr := os.Remove(path); rerr != nil && !os.IsNotExist(rerr) {
+						return fmt.Errorf("liberar el lock %s: %w", path, rerr)
+					}
+				}
+				return nil
+			}, nil
+		}
+		if !os.IsExist(aerr) {
+			return nil, fmt.Errorf("tomar el lock %s: %w", path, aerr)
+		}
+		// Ocupado: ¿operación viva o lock huérfano? Dos reglas: un pid
+		// registrado que ya no existe es huérfano DE INMEDIATO (un kill
+		// o un corte de luz no deben bloquear la reanudación), y sin pid
+		// comprobable decide el latido (mtime): la operación viva lo
+		// refresca tras cada componente.
+		quien, ok, lerr := readLock(path)
+		viva := false
+		if info, serr := os.Lstat(path); serr == nil {
+			viva = time.Since(info.ModTime()) <= staleAfter
+		}
+		if lerr == nil && ok && quien.Pid > 0 && !pidVivo(quien.Pid) {
+			viva = false
+		}
+		if viva {
+			return nil, fmt.Errorf("otra operación de install/uninstall está en curso sobre los mismos destinos (lock %s, iniciado %s por pid %d): espere a que termine; si quedó huérfano, elimine %s", path, quien.StartedAt.Format(time.RFC3339), quien.Pid, path)
+		}
+		if intento >= 3 {
+			return nil, fmt.Errorf("no se pudo recuperar el lock huérfano %s tras %d intentos", path, intento)
+		}
+		if rerr := os.Remove(path); rerr != nil && !os.IsNotExist(rerr) {
+			return nil, fmt.Errorf("recuperar el lock huérfano %s: %w", path, rerr)
+		}
+	}
+}
+
+// pidVivo juzga si el pid del lock pertenece a un proceso vivo. Mejor
+// esfuerzo y conservador: Windows no tiene señal 0 portable, así que ahí
+// un pid que OpenProcess encuentra se asume vivo; en POSIX se pregunta
+// con señal 0. Un falso “vivo” solo retrasa la recuperación hasta la
+// ventana de latido; un falso “muerto” es imposible con el pid dueño
+// del lock.
+func pidVivo(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	p, err := os.FindProcess(pid)
+	if err != nil {
+		return false // Windows: OpenProcess falló → el pid no existe
+	}
+	if runtime.GOOS == "windows" {
+		return true
+	}
+	return p.Signal(syscall.Signal(0)) == nil
+}
+
+// readLock lee el registro del lock; ok=false si el lock no existe.
+// Un lock sin JSON válido devuelve el error: el llamador lo juzga por
+// su mtime.
+func readLock(path string) (lockRecord, bool, error) {
+	raw, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return lockRecord{}, false, nil
+	}
+	if err != nil {
+		return lockRecord{}, false, err
+	}
+	var li lockRecord
+	if err := json.Unmarshal(raw, &li); err != nil {
+		return lockRecord{}, true, err
+	}
+	return li, true, nil
+}
+
+// touchLock refresca el latido del lock (mtime): la operación viva lo
+// llama tras cada componente, así que un lock sin latido reciente
+// significa un proceso muerto. Mejor esfuerzo: perder un latido solo
+// adelanta la caducidad, jamás invalida la operación.
+func touchLock(path string) {
+	now := time.Now()
+	_ = os.Chtimes(path, now, now)
+}
+
+// ===== Rechazo de fusión sobre TOML inline/dotted (T8) =====
+
+var (
+	inlineMCP = regexp.MustCompile(`^\s*mcp_servers\s*=`)
+	dottedMCP = regexp.MustCompile(`^\s*mcp_servers\s*\.`)
+)
+
+// FindInlineMCPServers detecta una definición de mcp_servers en forma
+// inline (`mcp_servers = {…}`) o punteada (`mcp_servers.x = …`) en el
+// preámbulo de un config.toml (las líneas antes del primer encabezado
+// de tabla `[`): solo ahí puede definirse la tabla que un encabezado
+// [mcp_servers.<nombre>] extendería, y fusionar sobre ella rompería el
+// TOML. Devuelve la línea (1-based) donde se detectó. Los comentarios y
+// líneas en blanco se ignoran (port del reject_inline_tables de
+// microsoft/tgrep, MIT).
+func FindInlineMCPServers(content []byte) (int, bool) {
+	for i, line := range strings.Split(string(content), "\n") {
+		trim := strings.TrimSpace(line)
+		if trim == "" || strings.HasPrefix(trim, "#") {
+			continue
+		}
+		if strings.HasPrefix(trim, "[") {
+			break // primer encabezado de tabla: el preámbulo terminó
+		}
+		if inlineMCP.MatchString(line) || dottedMCP.MatchString(line) {
+			return i + 1, true
+		}
+	}
+	return 0, false
+}
+
+// avisoFusionMCP (T8): sobre un config.toml de Codex YA EXISTENTE que
+// define mcp_servers en forma inline o punteada, avisa que la fusión
+// está rechazada: hoy config.toml es create-only (queda intacto) y una
+// fusión futura que agregara [mcp_servers.<nombre>] sobre esa forma
+// corrompería el archivo. El mensaje nombra la tabla.
+func avisoFusionMCP(dest string, opts Options) {
+	raw, err := os.ReadFile(dest)
+	if err != nil {
+		return // sin lectura no hay diagnóstico: el destino queda intacto igual
+	}
+	if line, ok := FindInlineMCPServers(raw); ok {
+		opts.warnf("%s define mcp_servers en forma inline o punteada (línea %d): se rechaza la fusión para no romper el TOML; convierta esa definición a encabezados [mcp_servers.<nombre>] y vuelva a ejecutar install", dest, line)
+	}
+}
+
 // Install instala el plan en opts. Devuelve los respaldos creados y
 // los hooks omitidos por falta de intérprete Python (T28): el render
 // degrada solo los hooks que lo necesitan y el llamador avisa; el
 // install sigue exit 0 y create-only.
+//
+// T10: toma el lock de la familia de destinos (un segundo install o
+// uninstall simultáneo se rechaza), carga/merge del estado y persiste
+// tras cada componente — una corrida interrumpida se reanuda con un
+// re-run en vez de empezar de cero — y graba la huella de lo escrito
+// en el ledger de propiedad que uninstall usa como allowlist.
 func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []string, omitidosPython []string, err error) {
 	home, ocDir, codexDir, err := opts.Resolve()
 	if err != nil {
@@ -564,6 +915,42 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()
+	}
+	// Lock (T10): mientras otra operación esté activa sobre los mismos
+	// destinos, un segundo install falla con un mensaje claro.
+	release, err := AcquireLock(home, opts.LockStaleAfter)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer release()
+	// Estado (T10): se carga si existe (merge: la reanudación conserva lo
+	// ya registrado), se reescribe si está corrupto y se persiste tras
+	// cada componente escrito. Los metadatos se actualizan a la corrida
+	// actual (destinos resueltos, versión, perfil).
+	state, found, err := LoadState(home)
+	if err != nil {
+		opts.warnf("estado de instalación ilegible en %s (%v): se reescribirá", StatePath(home), err)
+		found = false
+	}
+	if !found {
+		state = StateFile{Version: StateVersion, Files: map[string]StateEntry{}}
+	}
+	if state.CreatedAt.IsZero() {
+		state.CreatedAt = now.UTC()
+	}
+	state.Version = StateVersion
+	state.ToolVersion = opts.ToolVersion
+	state.Profile = opts.Profile
+	state.UpdatedAt = now.UTC()
+	state.Targets = StateTargets{Home: home, OpenCode: ocDir, Codex: codexDir, Antigravity: agDir}
+	// persist guarda el estado completo y refresca el latido del lock.
+	// Un fallo de estado es aviso (uninstall degradará avisando), nunca
+	// invalida el componente ya escrito.
+	persist := func() {
+		if serr := saveState(home, state); serr != nil {
+			opts.warnf("no se pudo escribir el estado %s: %v", StatePath(home), serr)
+		}
+		touchLock(lockPathOf(home))
 	}
 	var dests []string
 	for _, c := range plan {
@@ -584,7 +971,17 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 		if c.Kind == catalog.KindSettings {
 			switch _, err := os.Lstat(dest); {
 			case err == nil:
-				continue // settings.json existente: intacto, como install.ps1
+				// settings.json existente: intacto, como install.ps1.
+				// Para config.toml de Codex, T8: detectar la forma
+				// inline/dotted de mcp_servers y avisar el rechazo de
+				// fusión (el archivo queda intacto igual).
+				if c.Route == catalog.RouteCodex && c.Target == "config.toml" {
+					avisoFusionMCP(dest, opts)
+				}
+				// No registrado: existe pero esta corrida no lo escribió,
+				// así que no se reclama propiedad (tgrep: jamás tocar una
+				// entrada no propia).
+				continue
 			case !os.IsNotExist(err):
 				// Nunca crear (ni pisar) ante un error ambiguo de lectura.
 				return backups, omitidosPython, fmt.Errorf("%s: comprobar %s: %w", c.Name, dest, err)
@@ -593,6 +990,12 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 			// Idéntico en contenido: no respaldar ni recopiar, pero sí
 			// reaplicar permisos (un .sh/.py puede haber perdido el +x).
 			fixPerms(fsys, c, dest)
+			// Solo se refresca la entrada YA registrada (la huella no
+			// cambia: es el contenido embebido); lo idéntico pero nunca
+			// escrito por la herramienta no se reclama.
+			if _, ok := state.Files[dest]; ok {
+				persist()
+			}
 			continue
 		} else if bk, dedup, err := backup(dest, "backup", now, BackupSourceInstall, opts); err != nil {
 			return backups, omitidosPython, err
@@ -622,7 +1025,22 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 		if err != nil {
 			return backups, omitidosPython, fmt.Errorf("%s (%s -> %s): %w", c.Name, c.Source, dest, err)
 		}
+		// T10: escrito con éxito → registrar kind + huella del contenido
+		// grabado y persistir el estado tras cada componente, de modo que
+		// una corrida interrumpida se reanude sin empezar de cero.
+		huella, herr := PathHash(dest)
+		if herr != nil {
+			opts.warnf("%s: no se pudo registrar la huella en el estado: %v", dest, herr)
+		} else {
+			state.Files[dest] = StateEntry{Kind: string(c.Kind), Sha256: huella}
+			persist()
+		}
 	}
+	// Metadatos definitivos (aunque ningún componente cambiara).
+	persist()
+	// Poda (T9): tras un install exitoso cada destino conserva como
+	// máximo la retención configurada de respaldos .backup-*. Los fallos
+	// de poda son avisos y jamás invalidan el install que exitó.
 	// Poda (T9): tras un install exitoso cada destino conserva como
 	// máximo la retención configurada de respaldos .backup-*. Los fallos
 	// de poda son avisos y jamás invalidan el install que exitó.
