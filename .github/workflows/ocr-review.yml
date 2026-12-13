@@ -135,6 +135,12 @@ jobs:
 
       - name: Run OpenCodeReview
         if: steps.config.outputs.ready == 'true'
+        # Informativa por diseño (ver ci-verify.yml): si el proveedor LLM
+        # falla (auth 403, cuota, caída), la revisión se omite sin poner
+        # el job en rojo; los gates deterministas de ci-verify.yml sí
+        # bloquean. Cuando la credencial se repare, las revisiones vuelven
+        # solas en el siguiente push.
+        continue-on-error: true
         uses: alibaba/open-code-review@d924178d2637413fbf924d138922a59a778c2c5a # v1.14.12
         with:
           # OpenRouter habla el protocolo OpenAI-compatible. Este input es
