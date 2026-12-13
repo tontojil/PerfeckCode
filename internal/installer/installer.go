@@ -1066,18 +1066,55 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 				persist()
 			}
 			continue
-		} else if bk, dedup, err := backup(dest, "backup", now, BackupSourceInstall, opts); err != nil {
-			return backups, omitidosPython, err
-		} else if bk != "" {
-			backups = append(backups, bk)
-		} else if dedup {
-			// El respaldo más reciente ya preserva este contenido: eliminar
-			// el destino para que la copia lo reemplace completo, sin
-			// heredar archivos que el embed ya no trae. RemoveAll es
-			// idempotente y el árbol puede estar sostenido un instante por
-			// otro proceso (T12): reintento acotado.
-			if err := retryFS(func() error { return os.RemoveAll(dest) }); err != nil {
-				return backups, omitidosPython, fmt.Errorf("%s: %w", c.Name, err)
+		} else {
+			// El contenido difiere: el dir (o archivo) se reemplaza. Para
+			// un dir gestionado, los archivos que el usuario puso dentro y
+			// el embed no trae NO son corrupción, pero el reemplazo los
+			// saca del destino: se avisa ANTES nombrándolos y el respaldo
+			// que los preserva (jamás destrucción silenciosa). El diff se
+			// calcula antes del respaldo: tras el rename el destino ya no
+			// existe en su ruta original. Un diff ilegible no bloquea el
+			// install (el respaldo igualmente preserva el contenido).
+			var extras []string
+			if c.Kind == catalog.KindDir {
+				if _, _, ex, derr := DirDiff(fsys, c, dest); derr == nil {
+					extras = ex
+				}
+			}
+			bk, dedup, berr := backup(dest, "backup", now, BackupSourceInstall, opts)
+			if berr != nil {
+				return backups, omitidosPython, berr
+			}
+			if bk != "" {
+				backups = append(backups, bk)
+			} else if dedup {
+				// El respaldo más reciente ya preserva este contenido: eliminar
+				// el destino para que la copia lo reemplace completo, sin
+				// heredar archivos que el embed ya no trae. RemoveAll es
+				// idempotente y el árbol puede estar sostenido un instante por
+				// otro proceso (T12): reintento acotado.
+				if err := retryFS(func() error { return os.RemoveAll(dest) }); err != nil {
+					return backups, omitidosPython, fmt.Errorf("%s: %w", c.Name, err)
+				}
+			}
+			if len(extras) > 0 {
+				// Dónde quedó cada extra: el respaldo recién creado, o —
+				// con dedup, que no crea árbol nuevo — el respaldo más
+				// reciente de la familia, cuyo contenido es idéntico al del
+				// destino (por eso la dedup) y ya los contiene.
+				donde := ""
+				if bk != "" {
+					donde = bk
+				} else if dedup {
+					if members, merr := familyMembers(dest, BackupSourceInstall.suffix()); merr == nil && len(members) > 0 {
+						donde = members[len(members)-1]
+					}
+				}
+				if donde != "" {
+					opts.warnf("%s: %d archivo(s) extra no instalado(s) por PerfeckCode dentro de %s quedan preservados en el respaldo %s: %s", c.Name, len(extras), dest, donde, strings.Join(extras, ", "))
+				} else {
+					opts.warnf("%s: %d archivo(s) extra no instalado(s) por PerfeckCode dentro de %s quedan preservados en los respaldos previos del destino: %s", c.Name, len(extras), dest, strings.Join(extras, ", "))
+				}
 			}
 		}
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
@@ -1529,6 +1566,61 @@ func ComponentEqual(fsys fs.FS, c catalog.Component, dest string) bool {
 	src, err1 := fs.ReadFile(fsys, c.Source)
 	dst, err2 := os.ReadFile(dest)
 	return err1 == nil && err2 == nil && bytes.Equal(src, dst)
+}
+
+// DirDiff compara un dir gestionado (componente KindDir) contra el embed
+// y devuelve tres conjuntos de rutas relativas y ordenadas:
+//
+//   - faltan: en el embed y NO en el disco.
+//   - cambiados: en ambos, con bytes distintos (sha256).
+//   - extra: en el disco y NO en el embed — archivos del usuario dentro
+//     del dir gestionado. No son corrupción: un install los mueve al
+//     respaldo y doctor los avisa (los que PerfeckCode instaló siguen
+//     fallando si faltan o cambiaron).
+//
+// Lo comparten el instalador (avisar los extra antes de reemplazar el
+// dir) y doctor (verificar lo instalado por conjuntos). Un destino que
+// no existe reporta TODO el embed como faltan y nada extra. Otros
+// errores de lectura (destino ilegible, symlink colgante) vuelven como
+// error: sin lectura no hay comparación, y el llamador degrada al
+// comportamiento de ComponentEqual (falso).
+func DirDiff(fsys fs.FS, c catalog.Component, dest string) (faltan, cambiados, extra []string, err error) {
+	if c.Kind != catalog.KindDir {
+		return nil, nil, nil, fmt.Errorf("%s: DirDiff solo aplica a componentes KindDir", c.Name)
+	}
+	want, werr := hashTreeEmbed(fsys, c.Source)
+	if werr != nil {
+		return nil, nil, nil, werr
+	}
+	got, gerr := hashTreeDisk(dest)
+	if gerr != nil {
+		if _, lerr := os.Lstat(dest); os.IsNotExist(lerr) {
+			for rel := range want {
+				faltan = append(faltan, rel)
+			}
+			sort.Strings(faltan)
+			return faltan, nil, nil, nil
+		}
+		return nil, nil, nil, gerr
+	}
+	for rel, wantHash := range want {
+		gotHash, ok := got[rel]
+		switch {
+		case !ok:
+			faltan = append(faltan, rel)
+		case gotHash != wantHash:
+			cambiados = append(cambiados, rel)
+		}
+	}
+	for rel := range got {
+		if _, ok := want[rel]; !ok {
+			extra = append(extra, rel)
+		}
+	}
+	sort.Strings(faltan)
+	sort.Strings(cambiados)
+	sort.Strings(extra)
+	return faltan, cambiados, extra, nil
 }
 
 func mapsEqual(a, b map[string][32]byte) bool {

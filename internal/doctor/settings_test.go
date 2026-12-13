@@ -2,6 +2,7 @@ package doctor
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -521,5 +522,152 @@ func TestVerifyInstalledSeparaFaltantesDeColgantes(t *testing.T) {
 		if strings.Contains(p.Message, legacy) {
 			t.Fatalf("el script extranjero existente no debía reportarse:\n%s", p.Message)
 		}
+	}
+}
+
+// ===== Extras del usuario dentro de un dir gestionado =====
+//
+// Un archivo que el usuario puso dentro de un dir gestionado (p. ej.
+// ~/.claude/hooks, restaurado de un respaldo tras un install) NO es
+// corrupción: doctor --installed lo reporta como aviso nombrándolo.
+// Los archivos que PerfeckCode SÍ instaló siguen fallando si faltan o
+// cambiaron. Los tests corren acotados al componente bajo prueba
+// (verifyPlan con un solo componente), no con un install completo.
+
+// copiarDirEmbed materializa el árbol del componente KindDir en dest
+// como lo haría install, sin pasar por el instalador: hermético y acotado.
+func copiarDirEmbed(t *testing.T, fsys fs.FS, c catalog.Component, dest string) {
+	t.Helper()
+	if err := fs.WalkDir(fsys, c.Source, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, rerr := filepath.Rel(c.Source, p)
+		if rerr != nil {
+			return rerr
+		}
+		target := filepath.Join(dest, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		raw, err := fs.ReadFile(fsys, p)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(target, raw, 0o644)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// componenteDir busca un componente KindDir del catálogo por nombre.
+func componenteDir(t *testing.T, nombre string) catalog.Component {
+	t.Helper()
+	for _, c := range catalog.All() {
+		if c.Name == nombre && c.Kind == catalog.KindDir {
+			return c
+		}
+	}
+	t.Fatalf("%s no es un componente KindDir del catálogo", nombre)
+	return catalog.Component{}
+}
+
+// verificarDirCorreVerifyPlan corre verifyPlan acotado a UN componente
+// KindDir sobre un home temporal con el dest ya poblado.
+func verificarDirCorreVerifyPlan(t *testing.T, comp catalog.Component, dest string) []Problem {
+	t.Helper()
+	home := filepath.Clean(filepath.Join(dest, "..", ".."))
+	return verifyPlan(assets.FS, []catalog.Component{comp}, home,
+		filepath.Join(home, ".config", "opencode"),
+		filepath.Join(home, ".codex"),
+		filepath.Join(home, ".gemini", "config"), installer.Options{})
+}
+
+// TestVerifyPlanExtraDeUsuarioEsAviso: un archivo extra del usuario
+// dentro de un dir gestionado es EXACTAMENTE un aviso que nombra el
+// archivo, jamás un fallo.
+func TestVerifyPlanExtraDeUsuarioEsAviso(t *testing.T) {
+	comp := componenteDir(t, "claude-hooks")
+	dest := filepath.Join(t.TempDir(), ".claude", "hooks")
+	copiarDirEmbed(t, assets.FS, comp, dest)
+	if err := os.WriteFile(filepath.Join(dest, "mi-hook-propio.sh"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	problems := verificarDirCorreVerifyPlan(t, comp, dest)
+	var fallos, avisos []Problem
+	for _, p := range problems {
+		if p.Warning {
+			avisos = append(avisos, p)
+		} else {
+			fallos = append(fallos, p)
+		}
+	}
+	if len(fallos) != 0 {
+		t.Fatalf("un extra del usuario no debía fallar el doctor:\n%s", lista(fallos))
+	}
+	if len(avisos) != 1 {
+		t.Fatalf("se esperaba exactamente un aviso; problemas:\n%s", lista(problems))
+	}
+	if !strings.Contains(avisos[0].Message, "mi-hook-propio.sh") {
+		t.Fatalf("el aviso debe nombrar el archivo extra:\n%s", avisos[0].Message)
+	}
+}
+
+// TestVerifyPlanFaltaSigueSiendoFallo: un archivo instalado por
+// PerfeckCode que desapareció del dir gestionado sigue siendo un fallo
+// con el mensaje de hoy, sin aviso de extras que lo diluya.
+func TestVerifyPlanFaltaSigueSiendoFallo(t *testing.T) {
+	comp := componenteDir(t, "claude-hooks")
+	dest := filepath.Join(t.TempDir(), ".claude", "hooks")
+	copiarDirEmbed(t, assets.FS, comp, dest)
+	if err := os.Remove(filepath.Join(dest, "validate-safe-ops.sh")); err != nil {
+		t.Fatal(err)
+	}
+	problems := verificarDirCorreVerifyPlan(t, comp, dest)
+	if len(problems) != 1 || problems[0].Warning {
+		t.Fatalf("se esperaba exactamente un fallo; problemas:\n%s", lista(problems))
+	}
+	if !strings.Contains(problems[0].Message, "claude-hooks") ||
+		!strings.Contains(problems[0].Message, "no coincide con el embed") {
+		t.Fatalf("el fallo debe nombrar el componente y el mensaje de hoy:\n%s", problems[0].Message)
+	}
+}
+
+// TestVerifyPlanCambiadoSigueSiendoFallo: un archivo instalado que el
+// usuario (u otra herramienta) modificó sigue siendo un fallo con el
+// mensaje de hoy.
+func TestVerifyPlanCambiadoSigueSiendoFallo(t *testing.T) {
+	comp := componenteDir(t, "claude-hooks")
+	dest := filepath.Join(t.TempDir(), ".claude", "hooks")
+	copiarDirEmbed(t, assets.FS, comp, dest)
+	alterado := filepath.Join(dest, "validate-safe-ops.sh")
+	raw, err := os.ReadFile(alterado)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(alterado, append(raw, []byte("\n# tocado\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	problems := verificarDirCorreVerifyPlan(t, comp, dest)
+	if len(problems) != 1 || problems[0].Warning {
+		t.Fatalf("se esperaba exactamente un fallo; problemas:\n%s", lista(problems))
+	}
+	if !strings.Contains(problems[0].Message, "no coincide con el embed") {
+		t.Fatalf("el fallo debe llevar el mensaje de hoy:\n%s", problems[0].Message)
+	}
+}
+
+// TestVerifyPlanDirLimpioVerde: el dir gestionado intacto no reporta
+// nada (regresión: la comparación por tres conjuntos no debe inventar
+// hallazgos sobre un dir correcto).
+func TestVerifyPlanDirLimpioVerde(t *testing.T) {
+	comp := componenteDir(t, "claude-hooks")
+	dest := filepath.Join(t.TempDir(), ".claude", "hooks")
+	copiarDirEmbed(t, assets.FS, comp, dest)
+	if problems := verificarDirCorreVerifyPlan(t, comp, dest); len(problems) != 0 {
+		t.Fatalf("dir intacto debía verificar verde; problemas:\n%s", lista(problems))
 	}
 }

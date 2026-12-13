@@ -510,8 +510,30 @@ func verifyPlan(fsys fs.FS, plan []catalog.Component, home, ocDir, codexDir, agD
 			problems = append(problems, Problem{Message: fmt.Sprintf("%s: se esperaba un archivo en %s", c.Name, dest)})
 			continue
 		}
-		// Integridad por contenido (sha256), no solo conteo: detecta
-		// archivos alterados, obsoletos o extra con el mismo conteo.
+		// Integridad por contenido (sha256), no solo conteo, por TRES
+		// conjuntos (DirDiff): los archivos que PerfeckCode instaló y
+		// faltan o cambiaron son un fallo con el mensaje de hoy; los
+		// archivos extra del usuario dentro del dir gestionado NO son
+		// corrupción — un install los mueve al respaldo y doctor los
+		// avisa nombrándolos, sin declarar roja la instalación.
+		if c.Kind == catalog.KindDir {
+			faltan, cambiados, extra, derr := installer.DirDiff(fsys, c, dest)
+			if derr != nil {
+				// Sin lectura no hay comparación: mismo hallazgo que hoy
+				// con ComponentEqual falso (p. ej. destino ilegible).
+				problems = append(problems, Problem{Message: fmt.Sprintf("%s: el contenido instalado no coincide con el embed (bytes o archivos extra)", c.Name)})
+				continue
+			}
+			if len(faltan) > 0 || len(cambiados) > 0 {
+				problems = append(problems, Problem{Message: fmt.Sprintf("%s: el contenido instalado no coincide con el embed (bytes o archivos extra)", c.Name)})
+			}
+			if len(extra) > 0 {
+				problems = append(problems, Problem{Warning: true, Message: fmt.Sprintf(
+					"%s: %d archivo(s) extra dentro de %s que PerfeckCode no instala (propios del usuario, no son corrupción); si reinstala, install los respalda en <destino>.backup-<fecha> antes de reemplazar el dir: %s",
+					c.Name, len(extra), dest, strings.Join(extra, ", "))})
+			}
+			continue
+		}
 		if !installer.ComponentEqual(fsys, c, dest) {
 			problems = append(problems, Problem{Message: fmt.Sprintf("%s: el contenido instalado no coincide con el embed (bytes o archivos extra)", c.Name)})
 		}

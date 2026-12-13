@@ -1765,3 +1765,164 @@ func contiene(lista []string, s string) bool {
 	}
 	return false
 }
+
+// ===== Extras del usuario dentro de un dir gestionado =====
+//
+// Un archivo que el usuario puso dentro de un dir gestionado (p. ej.
+// ~/.claude/hooks) no es corrupción ni puede morir en silencio cuando
+// install reemplaza el dir: el reemplazo sigue igual (el respaldo ya lo
+// preserva), pero install avisa ANTES de reemplazar nombrando el archivo
+// y el respaldo que lo conserva. Defecto reportado en doctor --installed
+// con hooks propios del usuario en ~/.claude/hooks.
+
+// componenteDeCatalogo devuelve el componente con ese nombre del
+// catálogo: los tests de dir gestionado corren con un plan de UN
+// componente (acotado y hermético), no con un install completo.
+func componenteDeCatalogo(t *testing.T, nombre string) catalog.Component {
+	t.Helper()
+	for _, c := range catalog.All() {
+		if c.Name == nombre {
+			return c
+		}
+	}
+	t.Fatalf("%s no está en el catálogo", nombre)
+	return catalog.Component{}
+}
+
+// TestInstallAvisaExtrasAntesDeReemplazarDir: reinstalar sobre un dir
+// gestionado con un archivo extra del usuario produce UN aviso que nombra
+// el archivo y el respaldo creado, y el archivo queda dentro del
+// respaldo. Reinstalar idéntico sin extras no avisa.
+func TestInstallAvisaExtrasAntesDeReemplazarDir(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	cx := filepath.Join(home, ".codex")
+	now := time.Date(2026, 8, 9, 10, 11, 12, 0, time.UTC)
+	opts := installer.Options{Home: home, OpenCodeDir: oc, CodexDir: cx, Now: now, PythonProbe: probeFija("python3")}
+	comp := componenteDeCatalogo(t, "claude-hooks")
+	plan := []catalog.Component{comp}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(home, ".claude", "hooks")
+	extra := filepath.Join(dest, "mi-hook-propio.sh")
+	const propio = "#!/bin/sh\necho propio del usuario\n"
+	if err := os.WriteFile(extra, []byte(propio), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var avisos []string
+	opts.Warn = func(m string) { avisos = append(avisos, m) }
+	opts.Now = now.Add(time.Hour)
+	backups, _, err := installer.Install(assets.FS, plan, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(backups) != 1 {
+		t.Fatalf("se esperaba 1 respaldo, hay %v", backups)
+	}
+	var aviso string
+	for _, a := range avisos {
+		if strings.Contains(a, "mi-hook-propio.sh") {
+			aviso = a
+		}
+	}
+	if aviso == "" {
+		t.Fatalf("install debió avisar nombrando el archivo extra del usuario; avisos: %v", avisos)
+	}
+	if !strings.Contains(aviso, backups[0]) {
+		t.Fatalf("el aviso debe nombrar el respaldo %s que lo preserva: %s", backups[0], aviso)
+	}
+	preservado := filepath.Join(backups[0], "mi-hook-propio.sh")
+	if raw, rerr := os.ReadFile(preservado); rerr != nil || string(raw) != propio {
+		t.Fatalf("el archivo del usuario debió preservarse intacto en el respaldo %s: %v", preservado, rerr)
+	}
+	// El reemplazo sigue igual: el dir queda limpio con el embed.
+	if _, err := os.Stat(extra); !os.IsNotExist(err) {
+		t.Fatal("el reemplazo debió dejar el dir con solo el embed; el extra vive en el respaldo")
+	}
+
+	// Reinstalar SIN extras: ni respaldo ni aviso (el aviso es solo por
+	// lo que el reemplazo va a mover al respaldo).
+	opts.Now = now.Add(2 * time.Hour)
+	avisos = nil
+	backups2, _, err := installer.Install(assets.FS, plan, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(backups2) != 0 || len(avisos) != 0 {
+		t.Fatalf("reinstalar idéntico no debía avisar ni respaldar: %v avisos, %v respaldos", avisos, backups2)
+	}
+}
+
+// TestInstallAvisaExtrasEnDedup: cuando la dedup decide que el respaldo
+// más reciente ya preserva el contenido exacto (extra incluido), el
+// destino se elimina y se recopia SIN respaldo nuevo — el aviso debe
+// nombrar ESE respaldo previo, no quedarse sin ruta.
+func TestInstallAvisaExtrasEnDedup(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
+	home := t.TempDir()
+	now := time.Date(2026, 8, 9, 10, 11, 12, 0, time.UTC)
+	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
+		CodexDir: filepath.Join(home, ".codex"), Now: now, PythonProbe: probeFija("python3")}
+	comp := componenteDeCatalogo(t, "claude-hooks")
+	plan := []catalog.Component{comp}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(home, ".claude", "hooks")
+	extra := filepath.Join(dest, "mi-hook-propio.sh")
+	const propio = "#!/bin/sh\necho propio del usuario\n"
+	if err := os.WriteFile(extra, []byte(propio), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	opts.Now = now.Add(time.Hour)
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	if n := cuentaFamilia(t, dest, "backup"); n != 1 {
+		t.Fatalf("se esperaba 1 respaldo, hay %d", n)
+	}
+	// El reemplazo movió el extra al respaldo y dejó el dir limpio;
+	// reinstalar SIN extras es idéntico: ni respaldo.
+	opts.Now = now.Add(2 * time.Hour)
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	// El MISMO extra otra vez: el contenido vuelve a ser idéntico al
+	// respaldo más reciente → dedup (bk == ""), y el aviso nombra ese
+	// respaldo previo.
+	var avisos []string
+	opts.Warn = func(m string) { avisos = append(avisos, m) }
+	if err := os.WriteFile(extra, []byte(propio), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	opts.Now = now.Add(3 * time.Hour)
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	if n := cuentaFamilia(t, dest, "backup"); n != 1 {
+		t.Fatalf("la dedup debía evitar un segundo árbol idéntico, hay %d", n)
+	}
+	members, err := installer.ListBackups(dest)
+	if err != nil || len(members) == 0 {
+		t.Fatalf("no hay respaldo que nombrar: %v", err)
+	}
+	respaldo := members[len(members)-1].Path
+	var aviso string
+	for _, a := range avisos {
+		if strings.Contains(a, "mi-hook-propio.sh") {
+			aviso = a
+		}
+	}
+	if aviso == "" {
+		t.Fatalf("install debió avisar nombrando el extra aunque la dedup no creara respaldo; avisos: %v", avisos)
+	}
+	if !strings.Contains(aviso, respaldo) {
+		t.Fatalf("el aviso debe nombrar el respaldo previo %s que ya lo preserva: %s", respaldo, aviso)
+	}
+	// El reemplazo por dedup también reescribe el dir limpio.
+	if _, err := os.Stat(extra); !os.IsNotExist(err) {
+		t.Fatal("el reemplazo con dedup debió reescribir el dir con solo el embed")
+	}
+}
