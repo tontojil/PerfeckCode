@@ -15,6 +15,26 @@ import (
 	"github.com/tontojil/perfeckcode/internal/uninstall"
 )
 
+// planReducido arma un plan SCOPED con los componentes pedidos, para
+// que cada test pague solo el install que necesita para probar su punto:
+// el install completo de los 4 destinos (con el árbol de skills × 3)
+// es el camino que TestInstallIntoTempHome y el app-level
+// TestRunFullCycle ya ejercitan de punta a punta; aquí cada test solo
+// necesita un par de destinos para probar el ledger, la degradación o
+// el reintento.
+func planReducido(nombres ...string) []catalog.Component {
+	var out []catalog.Component
+	for _, n := range nombres {
+		for _, c := range catalog.All() {
+			if c.Name == n {
+				out = append(out, c)
+				break
+			}
+		}
+	}
+	return out
+}
+
 // TestUninstallPodaSuFamiliaYDejaBackups (T9): tras un uninstall exitoso
 // se poda la familia .uninstall-* de cada destino (los más viejos, hasta
 // el conteo de retención) y la familia .backup-* queda intacta.
@@ -26,10 +46,7 @@ func TestUninstallPodaSuFamiliaYDejaBackups(t *testing.T) {
 	now := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 	opts := installer.Options{Home: home, OpenCodeDir: oc, RetentionCount: 2,
 		Now: now, PythonProbe: func() (string, error) { return "python3", nil }}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("opencode-v1-agents", "claude-settings")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -87,10 +104,7 @@ func TestUninstallSoloLoDeHuellaCoincidente(t *testing.T) {
 	oc := filepath.Join(home, ".config", "opencode")
 	opts := installer.Options{Home: home, OpenCodeDir: oc, Now: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
 		PythonProbe: func() (string, error) { return "python3", nil }}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("opencode-v1-agents", "opencode-v1-commands", "codex-agents-md", "claude-settings")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -159,10 +173,7 @@ func TestEstadoCorruptoDegradaACatalogo(t *testing.T) {
 	oc := filepath.Join(home, ".config", "opencode")
 	opts := installer.Options{Home: home, OpenCodeDir: oc, Now: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC),
 		PythonProbe: func() (string, error) { return "python3", nil }}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("opencode-v1-agents")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -202,10 +213,7 @@ func TestEstadoAusenteDegradaACatalogo(t *testing.T) {
 	oc := filepath.Join(home, ".config", "opencode")
 	opts := installer.Options{Home: home, OpenCodeDir: oc, Now: time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC),
 		PythonProbe: func() (string, error) { return "python3", nil }}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("opencode-v1-agents")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -278,10 +286,7 @@ func instalarEn(t *testing.T) (installer.Options, string) {
 	opts := installer.Options{Home: home, OpenCodeDir: oc,
 		Now:         time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
 		PythonProbe: func() (string, error) { return "python3", nil }}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("opencode-v1-agents", "opencode-v1-commands")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}

@@ -19,6 +19,8 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -744,17 +746,7 @@ func PathHash(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	rels := make([]string, 0, len(tree))
-	for rel := range tree {
-		rels = append(rels, rel)
-	}
-	sort.Strings(rels)
-	var sb strings.Builder
-	for _, rel := range rels {
-		fmt.Fprintf(&sb, "%s:%x\n", rel, tree[rel])
-	}
-	composite := sha256.Sum256([]byte(sb.String()))
-	return fmt.Sprintf("%x", composite), nil
+	return hashTreeComposite(tree), nil
 }
 
 // ===== Lock entre operaciones (T10) =====
@@ -1003,6 +995,12 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 		}
 		touchLock(lockPathOf(home))
 	}
+	// Caché de árboles embebidos dentro de esta corrida: la huella de una
+	// fuente se calcula una sola vez y se reutiliza en todos los destinos
+	// que la comparten (el mismo árbol `skills` alimenta .claude,
+	// ~/.codex y Antigravity) y en las dos pasadas (compare y diff) del
+	// mismo componente.
+	cacheArboles := embedTreeCache{}
 	var dests []string
 	for _, c := range plan {
 		dest := targetAbs(c, home, ocDir, codexDir, agDir)
@@ -1018,6 +1016,18 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 		}
 		if err := checkNoSymlink(dest, bound); err != nil {
 			return backups, omitidosPython, err
+		}
+		comparar := func() bool {
+			if c.Kind != catalog.KindDir {
+				return ComponentEqual(fsys, c, dest)
+			}
+			// Con el árbol embed ya cacheado, comparar solo relee el
+			// destino; la fuente no se vuelve a hashear.
+			want, werr := cacheArboles.tree(fsys, c.Source)
+			if werr != nil {
+				return false
+			}
+			return componentEqualCon(c, dest, want)
 		}
 		if c.Kind == catalog.KindSettings {
 			switch _, err := os.Lstat(dest); {
@@ -1055,7 +1065,7 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 				// Nunca crear (ni pisar) ante un error ambiguo de lectura.
 				return backups, omitidosPython, fmt.Errorf("%s: comprobar %s: %w", c.Name, dest, err)
 			}
-		} else if ComponentEqual(fsys, c, dest) {
+		} else if comparar() {
 			// Idéntico en contenido: no respaldar ni recopiar, pero sí
 			// reaplicar permisos (un .sh/.py puede haber perdido el +x).
 			fixPerms(fsys, c, dest)
@@ -1077,8 +1087,13 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 			// install (el respaldo igualmente preserva el contenido).
 			var extras []string
 			if c.Kind == catalog.KindDir {
-				if _, _, ex, derr := DirDiff(fsys, c, dest); derr == nil {
-					extras = ex
+				// Mismo árbol cacheado del compare: DirDiff no rehashea la
+				// fuente. Si la fuente no se pudo leer (want nil), extras
+				// queda vacío igual que antes (el diff ilegible no bloquea).
+				if want, werr := cacheArboles.tree(fsys, c.Source); werr == nil {
+					if _, _, ex, derr := dirDiffCon(c, dest, want); derr == nil {
+						extras = ex
+					}
 				}
 			}
 			bk, dedup, berr := backup(dest, "backup", now, BackupSourceInstall, opts)
@@ -1120,29 +1135,48 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			return backups, omitidosPython, err
 		}
+		// La copia calcula la huella de lo ESCRITO sin releer el destino:
+		// los bytes se hashean una vez, al leerlos de la fuente, y el
+		// compuesto del árbol se arma en memoria. Es la misma huella que
+		// PathHash(dest) daría tras una copia exitosa, sin la relectura
+		// completa del árbol desde disco.
+		huella := ""
 		switch c.Kind {
 		case catalog.KindDir:
-			err = copyDir(fsys, c.Source, dest)
+			var arbol map[string][32]byte
+			arbol, err = copyDirHashed(fsys, c.Source, dest)
+			if err == nil {
+				huella = hashTreeComposite(arbol)
+			}
 		case catalog.KindSettings:
 			var omitidos []string
-			omitidos, err = writeRendered(fsys, c, dest, home, opts.ProbePython())
+			var rendered []byte
+			rendered, omitidos, err = writeRendered(fsys, c, dest, home, opts.ProbePython())
 			omitidosPython = append(omitidosPython, omitidos...)
+			if err == nil {
+				sum := sha256.Sum256(rendered)
+				huella = fmt.Sprintf("%x", sum)
+			}
 		default:
-			err = copyFile(fsys, c.Source, dest)
+			var sum [32]byte
+			sum, err = copyFileHashed(fsys, c.Source, dest)
+			if err == nil {
+				huella = fmt.Sprintf("%x", sum)
+			}
 		}
 		if err != nil {
 			return backups, omitidosPython, fmt.Errorf("%s (%s -> %s): %w", c.Name, c.Source, dest, err)
 		}
 		// T10: escrito con éxito → registrar kind + huella del contenido
 		// grabado y persistir el estado tras cada componente, de modo que
-		// una corrida interrumpida se reanude sin empezar de cero.
-		huella, herr := PathHash(dest)
-		if herr != nil {
-			opts.warnf("%s: no se pudo registrar la huella en el estado: %v", dest, herr)
-		} else {
-			state.Files[dest] = StateEntry{Kind: string(c.Kind), Sha256: huella}
-			persist()
-		}
+		// una corrida interrumpida se reanude sin empezar de cero. La
+		// huella viene de los bytes que se escribieron (fuente embebida y
+		// render ya en memoria): la copia exitosa la garantiza, sin
+		// releer el destino. Si el contenido del destino cambia después,
+		// la comparación de uninstall falla y la ruta queda intacta: el
+		// ledger de propiedad no se debilita.
+		state.Files[dest] = StateEntry{Kind: string(c.Kind), Sha256: huella}
+		persist()
 	}
 	// Metadatos definitivos (aunque ningún componente cambiara).
 	persist()
@@ -1372,16 +1406,21 @@ func filePerm(name string) os.FileMode {
 // Python se omiten del bloque hooks, los hooks de shell se conservan y
 // se devuelven sus nombres para que el llamador avise; nunca se escribe
 // un comando roto en settings.json.
-func writeRendered(fsys fs.FS, c catalog.Component, dest, home string, probe func() (string, error)) ([]string, error) {
+func writeRendered(fsys fs.FS, c catalog.Component, dest, home string, probe func() (string, error)) ([]byte, []string, error) {
 	rendered, omitidos, err := RenderSettings(fsys, c, home, probe)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// writeDest es temporal + rename: repetir la escritura completa con
 	// un lector nuevo sobre los bytes ya en memoria es idempotente (T12).
-	return omitidos, retryFS(func() error {
+	if err := retryFS(func() error {
 		return writeDest(dest, bytes.NewReader(rendered))
-	})
+	}); err != nil {
+		return nil, nil, err
+	}
+	// Los bytes renderizados vuelven: son exactamente lo escrito, así
+	// que el llamador registra la huella sin releer el destino.
+	return rendered, omitidos, nil
 }
 
 // RenderSettings renderiza la plantilla de un componente KindSettings
@@ -1509,19 +1548,29 @@ func HookScriptName(cmd string) string {
 	return filepath.Base(fields[len(fields)-1])
 }
 
+// copyFile copia source (en el embed) a dest. La usa el resto de las
+// copias de archivo que no necesitan la huella del contenido (p. ej. la
+// fusión de hooks no; los llamadores que registran la huella usan
+// copyFileHashed para no releer el destino).
 func copyFile(fsys fs.FS, source, dest string) error {
-	// writeDest es temporal + rename (idempotente: repetirla completa
-	// deja el mismo destino final), y reabrir la fuente en cada intento
-	// la hace re-ejecutable. El destino o el temporal pueden estar
-	// sostenidos un instante por otro proceso (T12): reintento acotado.
-	return retryFS(func() error {
-		in, err := fsys.Open(source)
-		if err != nil {
-			return err
-		}
-		defer in.Close()
-		return writeDest(dest, in)
-	})
+	_, err := copyFileHashed(fsys, source, dest)
+	return err
+}
+
+// copyFileHashed copia source (en el embed) a dest y devuelve la huella
+// sha256 de los bytes escritos, calculada al leer la fuente: el que
+// registra la huella en el estado no necesita releer el destino. La
+// escritura sigue atómica y con reintento (writeDest); repetirla con
+// los bytes ya en memoria es idempotente, igual que antes (T12).
+func copyFileHashed(fsys fs.FS, source, dest string) ([32]byte, error) {
+	raw, err := fs.ReadFile(fsys, source)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	if err := retryFS(func() error { return writeDest(dest, bytes.NewReader(raw)) }); err != nil {
+		return [32]byte{}, err
+	}
+	return sha256.Sum256(raw), nil
 }
 
 // writeDest escribe atómico: temporal en el mismo dir + rename, para que
@@ -1559,13 +1608,23 @@ func writeDest(dest string, in io.Reader) error {
 // instalador (saltar idénticos) y doctor (verificar lo instalado).
 func ComponentEqual(fsys fs.FS, c catalog.Component, dest string) bool {
 	if c.Kind == catalog.KindDir {
-		want, err1 := hashTreeEmbed(fsys, c.Source)
-		got, err2 := hashTreeDisk(dest)
-		return err1 == nil && err2 == nil && len(want) == len(got) && mapsEqual(want, got)
+		want, err := hashTreeEmbed(fsys, c.Source)
+		if err != nil {
+			return false
+		}
+		return componentEqualCon(c, dest, want)
 	}
 	src, err1 := fs.ReadFile(fsys, c.Source)
 	dst, err2 := os.ReadFile(dest)
 	return err1 == nil && err2 == nil && bytes.Equal(src, dst)
+}
+
+// componentEqualCon compara un componente KindDir contra un árbol embed
+// YA calculado (la caché de Install): solo relee el destino. Mismas
+// reglas que ComponentEqual: destino ilegible o de otra forma → falso.
+func componentEqualCon(c catalog.Component, dest string, want map[string][32]byte) bool {
+	got, err := hashTreeDisk(dest)
+	return err == nil && len(want) == len(got) && mapsEqual(want, got)
 }
 
 // DirDiff compara un dir gestionado (componente KindDir) contra el embed
@@ -1592,6 +1651,14 @@ func DirDiff(fsys fs.FS, c catalog.Component, dest string) (faltan, cambiados, e
 	if werr != nil {
 		return nil, nil, nil, werr
 	}
+	return dirDiffCon(c, dest, want)
+}
+
+// dirDiffCon aplica la comparación de DirDiff contra un árbol embed YA
+// calculado (la caché de Install). Mismos conjuntos y mismos errores:
+// un destino inexistente reporta TODO el embed como faltan, y otros
+// errores de lectura del destino vuelven como error.
+func dirDiffCon(c catalog.Component, dest string, want map[string][32]byte) (faltan, cambiados, extra []string, err error) {
 	got, gerr := hashTreeDisk(dest)
 	if gerr != nil {
 		if _, lerr := os.Lstat(dest); os.IsNotExist(lerr) {
@@ -1632,6 +1699,48 @@ func mapsEqual(a, b map[string][32]byte) bool {
 	return true
 }
 
+// hashTreeComposite compone la huella de un árbol ya calculado: las
+// mismas líneas ordenadas "rel:hash\n" que PathHash arma sobre el
+// árbol del disco. La comparten PathHash (árbol leído del disco) y el
+// install (árbol de los bytes escritos, en memoria).
+func hashTreeComposite(tree map[string][32]byte) string {
+	rels := make([]string, 0, len(tree))
+	for rel := range tree {
+		rels = append(rels, rel)
+	}
+	sort.Strings(rels)
+	var sb strings.Builder
+	for _, rel := range rels {
+		fmt.Fprintf(&sb, "%s:%x\n", rel, tree[rel])
+	}
+	composite := sha256.Sum256([]byte(sb.String()))
+	return fmt.Sprintf("%x", composite)
+}
+
+// embedTreeCache memoiza, dentro de una corrida de install, el árbol
+// hasheado de cada fuente embebida. La misma fuente alimenta varios
+// destinos (el árbol `skills` va a .claude/skills, ~/.codex/skills y
+// Antigravity/skills) y el mismo componente la usa dos veces (compare
+// y DirDiff): sin caché cada destino rehasheaba el árbol completo.
+// Vive solo dentro de la llamada a Install: no comparte estado entre
+// corridas ni procesos.
+type embedTreeCache map[string]map[string][32]byte
+
+// tree devuelve el árbol hasheado de una fuente, calculándolo una vez.
+// Una fuente ilegible no se cachea: cada llamada reintenta la lectura
+// y vuelve a fallar con el mismo error.
+func (cache embedTreeCache) tree(fsys fs.FS, source string) (map[string][32]byte, error) {
+	if t, ok := cache[source]; ok {
+		return t, nil
+	}
+	t, err := hashTreeEmbed(fsys, source)
+	if err != nil {
+		return nil, err
+	}
+	cache[source] = t
+	return t, nil
+}
+
 func hashTreeEmbed(fsys fs.FS, root string) (map[string][32]byte, error) {
 	out := map[string][32]byte{}
 	err := fs.WalkDir(fsys, root, func(path string, d fs.DirEntry, err error) error {
@@ -1650,25 +1759,83 @@ func hashTreeEmbed(fsys fs.FS, root string) (map[string][32]byte, error) {
 }
 
 func hashTreeDisk(root string) (map[string][32]byte, error) {
-	out := map[string][32]byte{}
+	type tarea struct {
+		rel  string
+		path string
+	}
+	// El recorrido del árbol sigue secuencial (mismo orden que siempre);
+	// solo la lectura y el sha256 de cada archivo se reparten entre un
+	// pool acotado de workers. Lo dominan las lecturas de disco: el
+	// mismo árbol `skills` se verifica desde disco 3 veces por corrida
+	// (.claude, ~/.codex y Antigravity), y de nuevo en cada reinstalación
+	// y en cada doctor. El resultado y los errores son los de la versión
+	// secuencial: los errores se juzgan EN ORDEN de walk (el primero
+	// gana) y las rutas ilegibles vuelven como error.
+	var tareas []tarea
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		raw, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
+		if d.IsDir() {
+			return nil
+		}
 		rel, _ := filepath.Rel(root, path)
-		out[rel] = sha256.Sum256(raw)
+		tareas = append(tareas, tarea{rel: rel, path: path})
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	hashes := make([][32]byte, len(tareas))
+	errs := make([]error, len(tareas))
+	workers := runtime.GOMAXPROCS(0)
+	if workers < 1 {
+		workers = 1
+	}
+	if workers > len(tareas) {
+		workers = len(tareas)
+	}
+	var siguiente atomic.Int64
+	var wg sync.WaitGroup
+	worker := func() {
+		defer wg.Done()
+		for {
+			i := siguiente.Add(1) - 1
+			if i >= int64(len(tareas)) {
+				return
+			}
+			raw, rerr := os.ReadFile(tareas[i].path)
+			if rerr != nil {
+				errs[i] = rerr
+				continue
+			}
+			hashes[i] = sha256.Sum256(raw)
+		}
+	}
+	wg.Add(workers)
+	for i := 0; i < workers; i++ {
+		go worker()
+	}
+	wg.Wait()
+	out := make(map[string][32]byte, len(tareas))
+	for i, t := range tareas {
+		if errs[i] != nil {
+			return nil, errs[i] // el primero en orden de walk, igual que antes
+		}
+		out[t.rel] = hashes[i]
+	}
+	return out, nil
 }
 
-// copyDir copia recursivamente source (en el embed) a dest.
-func copyDir(fsys fs.FS, source, dest string) error {
-	return fs.WalkDir(fsys, source, func(path string, d fs.DirEntry, err error) error {
+// copyDirHashed copia recursivamente source (en el embed) a dest y
+// devuelve el árbol de huellas de los bytes escritos: cada archivo se
+// hashea una vez, al leerlo de la fuente, así que el que registra la
+// huella del destino en el estado no relee el árbol copiado. El árbol
+// devuelto es el contenido EXACTO del destino tras la copia (el destino
+// parte vacío: el respaldo movió o la dedup eliminó el árbol previo).
+func copyDirHashed(fsys fs.FS, source, dest string) (map[string][32]byte, error) {
+	out := map[string][32]byte{}
+	err := fs.WalkDir(fsys, source, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -1680,16 +1847,18 @@ func copyDir(fsys fs.FS, source, dest string) error {
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o755)
 		}
-		in, err := fsys.Open(path)
-		if err != nil {
-			return err
-		}
-		defer in.Close()
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
-		// copyFile ya trae el reintento acotado (T12): mismo camino que
-		// el resto de las copias de archivo.
-		return copyFile(fsys, path, target)
+		sum, err := copyFileHashed(fsys, path, target)
+		if err != nil {
+			return err
+		}
+		out[rel] = sum
+		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }

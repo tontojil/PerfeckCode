@@ -28,12 +28,65 @@ func probeFija(v string) func() (string, error) {
 
 // TestInstallSkipsIdentical verifica la optimización: reinstalar lo
 // idéntico no crea respaldos ni recopia.
+// planReducido arma un plan SCOPED con los componentes pedidos (mismo
+// patrón de planSoloSettings): cada test paga solo el install que
+// necesita para probar su punto. La ruta full-install de punta a punta
+// queda cubierta por TestInstallIntoTempHome, TestPresupuestoInstallCompleto
+// y el e2e del CLI (TestRunFullCycle en internal/app).
+func planReducido(nombres ...string) []catalog.Component {
+	var out []catalog.Component
+	for _, n := range nombres {
+		encontrado := false
+		for _, c := range catalog.All() {
+			if c.Name == n {
+				out = append(out, c)
+				encontrado = true
+				break
+			}
+		}
+		if !encontrado {
+			panic("planReducido: componente desconocido: " + n)
+		}
+	}
+	return out
+}
+
+// TestPresupuestoInstallCompleto guarda el presupuesto de rendimiento
+// del install completo: instala el plan v1 completo (los 4 destinos, con
+// el árbol de skills × 3) en un home vacío y FALLA si supera el techo.
+// Techo: 15s, elegido desde la medición local (install completo ≈ 4s tras
+// optimizar compare/copia/huella; ≈ 20s antes): margen ≈ 4x para CI lento
+// sin dejar pasar una regresión de presupuesto. En -short se omite: es la
+// misma instalación completa que ya cubren TestInstallIntoTempHome y el
+// app-level TestRunFullCycle; aquí solo se mide el presupuesto.
+func TestPresupuestoInstallCompleto(t *testing.T) {
+	if testing.Short() {
+		t.Skip("install completo de presupuesto: se omite en -short (la cobertura funcional vive en TestInstallIntoTempHome y TestRunFullCycle)")
+	}
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
+	home := t.TempDir()
+	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
+		Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), PythonProbe: probeFija("python3")}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inicio := time.Now()
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	const techo = 15 * time.Second
+	if dur := time.Since(inicio); dur > techo {
+		t.Fatalf("install completo tardó %v, sobre el techo de %v: revisar compare/copia/huella (hashTreeEmbed/hashTreeDisk/PathHash)", dur, techo)
+	}
+}
+
 func TestInstallSkipsIdentical(t *testing.T) {
 	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
 	home := t.TempDir()
 	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
 		Now: time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC), PythonProbe: probeFija("python3")}
-	plan, _ := catalog.Plan("v1")
+	plan := planReducido("opencode-v1-agents", "opencode-v1-commands")
 	planskip2 := 0 // ancla
 	_ = planskip2
 	backups, _, err := installer.Install(assets.FS, plan, opts)
@@ -304,10 +357,7 @@ func TestInstallUninstallAntigravitySymmetry(t *testing.T) {
 			t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // base hermética; setup la ajusta
 			home := t.TempDir()
 			opts, ag := tc.setup(t, home)
-			plan, err := catalog.Plan("v1")
-			if err != nil {
-				t.Fatal(err)
-			}
+			plan := planReducido("antigravity-agents", "antigravity-mcp")
 			if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 				t.Fatal(err)
 			}
@@ -345,10 +395,7 @@ func TestInstallRendersSettingsHooks(t *testing.T) {
 	home := t.TempDir()
 	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
 		Now: time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC), PythonProbe: probeFija("python3")}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("claude-settings", "claude-hooks")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -475,10 +522,7 @@ func TestInstallHomeRelativoGeneraComandosAbsolutos(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chdir(wd) })
 	opts := installer.Options{Home: "smoke-home",
 		Now: time.Date(2026, 6, 7, 8, 9, 10, 0, time.UTC), PythonProbe: probeFija("python3")}
-	plan, err := catalog.Plan("v2")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("claude-settings")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -553,10 +597,7 @@ func TestInstallDegradaSinPython(t *testing.T) {
 	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
 		Now:         time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC),
 		PythonProbe: func() (string, error) { return "", os.ErrNotExist }}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("claude-settings", "claude-hooks")
 	backups, omitidos, err := installer.Install(assets.FS, plan, opts)
 	if err != nil {
 		t.Fatalf("sin Python el install debe degradar, no abortar: %v", err)
@@ -661,10 +702,7 @@ func TestSettingsVaPorElDespachador(t *testing.T) {
 	home := t.TempDir()
 	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
 		CodexDir: filepath.Join(home, ".codex"), Now: time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC), PythonProbe: probeFija("python3")}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("claude-settings", "claude-hooks")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -880,10 +918,7 @@ func TestInstallRetieneCambiosSucesivos(t *testing.T) {
 	now0 := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	opts := installer.Options{Home: home, OpenCodeDir: oc, RetentionCount: 2,
 		Now: now0, PythonProbe: probeFija("python3")}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("opencode-v1-agents")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -931,10 +966,7 @@ func TestInstallDedupNoDuplicaArboles(t *testing.T) {
 	now0 := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
 	opts := installer.Options{Home: home, OpenCodeDir: oc,
 		Now: now0, PythonProbe: probeFija("python3")}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("opencode-v1-agents")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -998,10 +1030,7 @@ func TestInstallAvisoPodaFallida(t *testing.T) {
 			}
 			return os.RemoveAll(p)
 		}}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("opencode-v1-agents")
 	backups, _, err := installer.Install(assets.FS, plan, opts)
 	if err != nil {
 		t.Fatalf("un fallo de poda no debía invalidar el install: %v", err)
@@ -1038,10 +1067,7 @@ func TestInstalaCmdEjecutable(t *testing.T) {
 	home := t.TempDir()
 	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
 		CodexDir: filepath.Join(home, ".codex"), Now: time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC), PythonProbe: probeFija("python3")}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("claude-scripts")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -1073,10 +1099,7 @@ func TestEstadoRegistraLoInstalado(t *testing.T) {
 	ag := filepath.Join(home, ".gemini", "config")
 	opts := installer.Options{Home: home, OpenCodeDir: oc, ToolVersion: "test-1", Profile: "v1",
 		Now: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), PythonProbe: probeFija("python3")}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("opencode-v1-agents", "codex-agents-md", "claude-settings")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -1138,10 +1161,7 @@ func TestInterrupcionYReanudacion(t *testing.T) {
 	home := t.TempDir()
 	oc := filepath.Join(home, ".config", "opencode")
 	opts := installer.Options{Home: home, OpenCodeDir: oc, Now: time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC), PythonProbe: probeFija("python3")}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("opencode-v1-agents", "opencode-v1-commands", "codex-agents-md", "claude-settings")
 	// Corte después de 3 componentes.
 	if _, _, err := installer.Install(assets.FS, plan[:3], opts); err != nil {
 		t.Fatal(err)
@@ -1189,10 +1209,7 @@ func TestLockRechazaSegundaOperacion(t *testing.T) {
 		t.Fatal("un segundo AcquireLock debía fallar")
 	}
 	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"), PythonProbe: probeFija("python3")}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("opencode-v1-agents")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err == nil {
 		t.Fatal("un install con el lock vivo debió rechazarse")
 	} else if !strings.Contains(err.Error(), "lock") || !strings.Contains(err.Error(), rutaLock(home)) {
@@ -1230,10 +1247,7 @@ func TestLockHuerfanoSeRecupera(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"), PythonProbe: probeFija("python3")}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("opencode-v1-agents")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatalf("un lock huérfano debía recuperarse: %v", err)
 	}
@@ -1269,10 +1283,7 @@ func TestLockConPidMuertoSeRecupera(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"), PythonProbe: probeFija("python3")}
-	plan, err := catalog.Plan("v1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	plan := planReducido("opencode-v1-agents")
 	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 		t.Fatalf("un lock con pid muerto debía recuperarse de inmediato: %v", err)
 	}
@@ -1300,11 +1311,8 @@ func TestDestinoSymlinkRechazado(t *testing.T) {
 			t.Skipf("no se pudo crear el symlink (probablemente sin privilegio): %v", err)
 		}
 		opts := installer.Options{Home: home, OpenCodeDir: oc, PythonProbe: probeFija("python3")}
-		plan, err := catalog.Plan("v1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _, err = installer.Install(assets.FS, plan, opts)
+		plan := planReducido("opencode-v1-agents")
+		_, _, err := installer.Install(assets.FS, plan, opts)
 		if err == nil {
 			t.Fatal("un destino simbólico debió rechazarse")
 		}
@@ -1330,11 +1338,8 @@ func TestDestinoSymlinkRechazado(t *testing.T) {
 			t.Skipf("no se pudo crear el symlink (probablemente sin privilegio): %v", err)
 		}
 		opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"), PythonProbe: probeFija("python3")}
-		plan, err := catalog.Plan("v1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _, err = installer.Install(assets.FS, plan, opts)
+		plan := planReducido("claude-settings", "claude-hooks")
+		_, _, err := installer.Install(assets.FS, plan, opts)
 		if err == nil {
 			t.Fatal("un settings.json simbólico debió rechazarse")
 		}
@@ -1378,10 +1383,7 @@ func TestCodexConfigInlineRechazada(t *testing.T) {
 			var avisos []string
 			opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"), PythonProbe: probeFija("python3"),
 				Warn: func(m string) { avisos = append(avisos, m) }}
-			plan, err := catalog.Plan("v1")
-			if err != nil {
-				t.Fatal(err)
-			}
+			plan := planReducido("codex-config")
 			if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
 				t.Fatal(err)
 			}
