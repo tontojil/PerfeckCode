@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tontojil/PerfeckCode/blob/main/contracts/manifest.schema.json",
+  "title": "PerfeckCode content counts contract",
+  "description": "Conteos del contenido embebido. catalog_test.go verifica manifiesto, schema y embed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "agents_v1",
+    "agents_v2",
+    "agents_claude",
+    "commands_v1",
+    "commands_v2",
+    "commands_claude",
+    "skills_base",
+    "skills_contrib",
+    "hooks",
+    "templates",
+    "rules_common"
+  ],
+  "properties": {
+    "description": { "type": "string" },
+    "agents_v1": { "type": "integer", "minimum": 0 },
+    "agents_v2": { "type": "integer", "minimum": 0 },
+    "agents_claude": { "type": "integer", "minimum": 0 },
+    "commands_v1": { "type": "integer", "minimum": 0 },
+    "commands_v2": { "type": "integer", "minimum": 0 },
+    "commands_claude": { "type": "integer", "minimum": 0 },
+    "skills_base": { "type": "integer", "minimum": 0 },
+    "skills_contrib": { "type": "integer", "minimum": 0 },
+    "hooks": { "type": "integer", "minimum": 0 },
+    "templates": { "type": "integer", "minimum": 0 },
+    "rules_common": { "type": "integer", "minimum": 0 }
+  }
+}

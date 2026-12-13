@@ -34,7 +34,8 @@ En Windows, los equivalentes sin binario siguen en `internal/assets/claude/scrip
 | Contenido instalable | `internal/assets/` (única fuente; nada instalable en la raíz) |
 | Contrato de conteos | `contracts/manifest.json` (espeja `catalog.Expected`) |
 | Docs | `docs/` (`architecture.md`, `quickstart.md`) |
-| CI | `.github/workflows/ci.yml` (Go + bun), `ci-verify.yml` (sintaxis/reglas), `ocr-review.yml` |
+| CI | `.github/workflows/ci.yml` (Go + bun), `ci-verify.yml` (sintaxis/reglas), `ocr-review.yml`, `release.yml` (tag `v*`) |
+| Gobernanza | `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`, `renovate.json`, `AI_POLICY.md`, `docs/decisions/` |
 
 ## Instalación para usuarios
 

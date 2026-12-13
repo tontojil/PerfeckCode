@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/tontojil/perfeckcode/internal/catalog"
 	"github.com/tontojil/perfeckcode/internal/installer"
@@ -108,7 +109,92 @@ func VerifyEmbed(fsys fs.FS) []Problem {
 			problems = append(problems, Problem{fmt.Sprintf("componente %s: fuente %s no existe en el embed", c.Name, c.Source)})
 		}
 	}
+	// Gobernanza de skills (patrón skillregistry de gentle-ai): frontmatter
+	// válido (name == carpeta, description no trivial) y registro al día.
+	problems = append(problems, verifySkills(fsys)...)
 	return problems
+}
+
+// verifySkills valida el frontmatter de cada SKILL.md y que skill-registry.md
+// liste todas las skills instalables.
+func verifySkills(fsys fs.FS) []Problem {
+	var problems []Problem
+	registry, err := fs.ReadFile(fsys, "skill-registry.md")
+	if err != nil {
+		return []Problem{{"skill-registry.md no legible en el embed"}}
+	}
+	for _, dir := range []string{"skills", "skills/contrib"} {
+		entries, err := fs.ReadDir(fsys, dir)
+		if err != nil {
+			problems = append(problems, Problem{fmt.Sprintf("%s: no legible (%v)", dir, err)})
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() {
+				continue
+			}
+			raw, err := fs.ReadFile(fsys, dir+"/"+e.Name()+"/SKILL.md")
+			if err != nil {
+				continue // sin SKILL.md: ya lo cubre el conteo esperado
+			}
+			name, desc := parseFrontmatter(string(raw))
+			if name != e.Name() {
+				problems = append(problems, Problem{fmt.Sprintf("skill %s: name '%s' no coincide con la carpeta", e.Name(), name)})
+			}
+			if len([]rune(desc)) < 10 {
+				problems = append(problems, Problem{fmt.Sprintf("skill %s: description ausente o trivial", e.Name())})
+			}
+			if !strings.Contains(string(registry), e.Name()) {
+				problems = append(problems, Problem{fmt.Sprintf("skill %s: no registrada en skill-registry.md", e.Name())})
+			}
+		}
+	}
+	return problems
+}
+
+// parseFrontmatter extrae name y description del primer bloque --- ... ---.
+// Soporta block scalars YAML (>-, >, |) uniéndose con espacios.
+func parseFrontmatter(text string) (name, desc string) {
+	lines := strings.Split(text, "\n")
+	start := -1
+	for i, l := range lines {
+		if strings.TrimSpace(l) == "---" {
+			start = i
+			break
+		}
+	}
+	if start < 0 {
+		return "", ""
+	}
+	blockScalar := false
+	for i := start + 1; i < len(lines); i++ {
+		line := strings.TrimRight(lines[i], "\r")
+		if strings.TrimSpace(line) == "---" {
+			break
+		}
+		if blockScalar && (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) {
+			desc += " " + strings.TrimSpace(line)
+			continue
+		}
+		blockScalar = false
+		key, value, found := strings.Cut(line, ":")
+		if !found {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		switch key {
+		case "name":
+			name = strings.Trim(value, `"'`)
+		case "description":
+			if value == "" || value == ">" || value == ">-" || value == ">+" || value == "|" || value == "|-" || value == "|+" {
+				// Block scalar explícito (>) o implícito por indentación (sin >).
+				blockScalar = true
+			} else {
+				desc = strings.Trim(value, `"'`)
+			}
+		}
+	}
+	return name, strings.TrimSpace(desc)
 }
 
 // countFiles cuenta archivos recursivamente bajo un dir del embed.

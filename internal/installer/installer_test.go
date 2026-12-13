@@ -13,6 +13,25 @@ import (
 	"github.com/tontojil/perfeckcode/internal/uninstall"
 )
 
+// TestInstallSkipsIdentical verifica la optimización: reinstalar lo
+// idéntico no crea respaldos ni recopia.
+func TestInstallSkipsIdentical(t *testing.T) {
+	home := t.TempDir()
+	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
+		Now: time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)}
+	plan, _ := catalog.Plan("v1")
+	if _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	backups, err := installer.Install(assets.FS, plan, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(backups) != 0 {
+		t.Fatalf("reinstalar idéntico creó respaldos: %v", backups)
+	}
+}
+
 // TestInstallIntoTempHome instala V1 y V2 en un home temporal y verifica
 // la paridad con install.ps1: respaldos, settings.json intacto y conteos.
 func TestInstallIntoTempHome(t *testing.T) {

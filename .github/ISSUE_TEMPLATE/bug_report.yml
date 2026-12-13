@@ -1,0 +1,45 @@
+name: Reporte de bug
+description: Algo no funciona como debería en el binario, los perfiles o las skills
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por reportar. Antes de abrir: revise `perfeckcode doctor` y `perfeckcode verify` en su máquina y pegue su salida en el paso de reproducción si aplica.
+  - type: dropdown
+    id: componente
+    attributes:
+      label: Componente
+      options:
+        - Binario Go (install/doctor/uninstall)
+        - Perfil opencode V1 (tonto-jil)
+        - Perfil opencode V2 (perfeck) / plugins
+        - Claude Code (agentes/skills/reglas)
+        - CI / releases
+        - Documentación
+    validations:
+      required: true
+  - type: textarea
+    id: que-paso
+    attributes:
+      label: ¿Qué pasó?
+      description: Comportamiento actual, idealmente con el mensaje de error exacto.
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: ¿Qué esperaba?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Pasos para reproducir
+      placeholder: |
+        1. perfeckcode install --version v1
+        2. ...
+      description: Incluya sistema operativo, versión de opencode/Claude Code y salida de `perfeckcode doctor --installed` si aplica.
+    validations:
+      required: true

@@ -95,7 +95,7 @@ echo ""
 # el ejemplo documentado C:/Users/... (con puntos) no se cuenta como fuga.
 PATRON='C:[\\/]Users[\\/]+[A-Za-z0-9_-]+'
 FUGAS=""
-for ruta in "$REPO/internal/assets/opencode" "$REPO/docs" "$REPO/README.md" "$REPO/FLUJO-TRABAJO.md"; do
+for ruta in "$REPO/internal/assets/opencode" "$REPO/docs" "$REPO/README.md"; do
 	if [ ! -e "$ruta" ]; then
 		anotar_fallo "ruta a revisar no existe: $ruta."
 		continue

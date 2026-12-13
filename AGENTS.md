@@ -4,7 +4,7 @@
 
 ## Ramas
 
-`main` = producción final (punto de restauración, sin trabajo directo). `develop` = desarrollo: toda PR de feature va a `develop`. Ver `FLUJO-TRABAJO.md` y `CONTRIBUTING.md`.
+`main` = producción final (punto de restauración, sin trabajo directo). `develop` = desarrollo: toda PR de feature va a `develop`. Ver `docs/FLUJO-TRABAJO.md` y `CONTRIBUTING.md`.
 
 ## Skills de trabajo en este repo
 

@@ -203,20 +203,19 @@ PerfeckCode/
 │   ├── doctor/             # verify de conteos del embed e instalacion
 │   └── uninstall/          # retiro reversible a .uninstall-* (o --delete)
 ├── contracts/              # manifest.json: contrato de conteos (lo verifica catalog_test.go)
-├── docs/                   # architecture.md, quickstart.md, notas V2
+├── docs/                   # architecture.md, quickstart.md, FLUJO-TRABAJO.md, security_rules.md, decisions/, notas V2
 ├── .github/workflows/      # ci.yml (Go+bun) y ci-verify.yml (sintaxis/reglas, sin IA), ocr-review.yml
 ├── .opencodereview/        # Reglas OCR del proyecto (rule.json)
 ├── .goreleaser.yaml        # releases del binario perfeckcode
-├── security_rules.md       # protocolos de seguridad y operacion
-├── FLUJO-TRABAJO.md        # ramas main (produccion) / develop (desarrollo) y flujo diario
 ├── CONTRIBUTING.md         # como contribuir: feature -> develop -> main
+├── AI_POLICY.md            # politica de contribuciones asistidas por IA
 ├── CLAUDE.md               # instrucciones globales
 ├── install.ps1             # wrapper Windows: compila el binario y ejecuta install (-Version V1|V2)
 ├── install.sh              # wrapper macOS/Linux (bash install.sh [--v2])
 └── LICENSE                 # MIT
 ```
 
-Ramas: `main` es producción final y punto de restauración; `develop` es desarrollo. Toda PR de feature va a `develop`; a `main` solo llega el merge de release `develop` -> `main` (ver `FLUJO-TRABAJO.md` y `CONTRIBUTING.md`).
+Ramas: `main` es producción final y punto de restauración; `develop` es desarrollo. Toda PR de feature va a `develop`; a `main` solo llega el merge de release `develop` -> `main` (ver `docs/FLUJO-TRABAJO.md` y `CONTRIBUTING.md`).
 
 Conteos verificados contra `contracts/manifest.json`: 34 agentes por perfil (V1, V2, Claude); 102 skills base (+ 24 contrib); 6 comandos opencode por perfil, 4 en Claude; 5 reglas en `claude/rules/common`; 6 hooks; 7 plantillas.
 

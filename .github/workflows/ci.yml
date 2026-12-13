@@ -1,5 +1,5 @@
 # CI del binario Go de PerfeckCode: vet, tests, build y tests bun de V2.
-# Las PR de feature van a develop; main es producción final (ver FLUJO-TRABAJO.md).
+# Las PR de feature van a develop; main es producción final (ver docs/FLUJO-TRABAJO.md).
 # Complementa a ci-verify.yml (sintaxis y reglas, sin IA).
 name: ci
 

@@ -2,6 +2,8 @@ package app
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -25,6 +27,32 @@ func TestExitCodes(t *testing.T) {
 		if got := Run(tc.args, &out, &errb); got != tc.Code {
 			t.Fatalf("%s: exit = %d, se esperaba %d (out=%q err=%q)", tc.name, got, tc.Code, out.String(), errb.String())
 		}
+	}
+}
+
+// TestRunFullCycle es el e2e del CLI contra un home temporal:
+// install -> doctor --installed -> uninstall, con settings.json intacto.
+func TestRunFullCycle(t *testing.T) {
+	home := t.TempDir()
+	run := func(args ...string) int {
+		var out, errb bytes.Buffer
+		code := Run(args, &out, &errb)
+		if code != 0 {
+			t.Fatalf("%v: exit %d\nstdout=%s\nstderr=%s", args, code, out.String(), errb.String())
+		}
+		return code
+	}
+	run("install", "--version", "v1", "--home", home)
+	run("doctor", "--version", "v1", "--home", home, "--installed")
+	if _, err := os.Stat(filepath.Join(home, ".config", "opencode", "agents", "tonto-jil.md")); err != nil {
+		t.Fatalf("falta agente instalado: %v", err)
+	}
+	run("uninstall", "--home", home)
+	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); err != nil {
+		t.Fatalf("uninstall no debe tocar settings.json: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".config", "opencode", "agents")); !os.IsNotExist(err) {
+		t.Fatal("uninstall debió retirar agents")
 	}
 }
 

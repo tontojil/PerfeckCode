@@ -99,7 +99,7 @@ Write-Host ""
 # el ejemplo documentado C:/Users/... (con puntos) no se cuenta como fuga.
 $PatronUsuario = 'C:[\\/]Users[\\/]+[A-Za-z0-9_-]+'
 $RutasTexto = @("$Repo\internal\assets\opencode", "$Repo\docs",
-    "$Repo\README.md", "$Repo\FLUJO-TRABAJO.md")
+    "$Repo\README.md", "$Repo\docs\FLUJO-TRABAJO.md")
 $Fugas = @()
 foreach ($Ruta in $RutasTexto) {
     if (-not (Test-Path -LiteralPath $Ruta)) {

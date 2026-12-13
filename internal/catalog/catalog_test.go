@@ -79,6 +79,48 @@ func countSkills(t *testing.T, dir string) int {
 	return n
 }
 
+// TestManifestSchema verifica que el manifiesto cumple su JSON Schema
+// (campos requeridos presentes y numéricos, sin claves extra).
+func TestManifestSchema(t *testing.T) {
+	schemaRaw, err := os.ReadFile("../../contracts/manifest.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Required   []string `json:"required"`
+		Properties map[string]struct {
+			Type string `json:"type"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(schemaRaw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("../../contracts/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest map[string]any
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range schema.Required {
+		v, ok := manifest[key]
+		if !ok {
+			t.Fatalf("manifiesto sin campo requerido %s", key)
+		}
+		if schema.Properties[key].Type == "integer" {
+			if _, isNum := v.(float64); !isNum {
+				t.Fatalf("campo %s no es integer: %T", key, v)
+			}
+		}
+	}
+	for key := range manifest {
+		if _, ok := schema.Properties[key]; !ok {
+			t.Fatalf("manifiesto con clave no declarada en el schema: %s", key)
+		}
+	}
+}
+
 // TestPlanVersions garantiza que V1 no recibe extras de V2 y viceversa.
 func TestPlanVersions(t *testing.T) {
 	v1, err := Plan("v1")

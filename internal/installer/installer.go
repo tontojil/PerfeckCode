@@ -6,6 +6,8 @@
 package installer
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"io/fs"
@@ -112,6 +114,8 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) ([]string, erro
 			if _, err := os.Lstat(dest); err == nil {
 				continue // settings.json existente: intacto, como install.ps1
 			}
+		} else if componentEqual(fsys, c, dest) {
+			continue // ya idéntico al embed: no respaldar ni recopiar (optimización)
 		} else if bk, err := backup(dest, "backup", now); err != nil {
 			return backups, err
 		} else if bk != "" {
@@ -149,16 +153,90 @@ func copyFile(fsys fs.FS, source, dest string) error {
 	return writeDest(dest, in)
 }
 
+// writeDest escribe atómico: temporal en el mismo dir + rename, para que
+// un fallo a mitad de copia nunca deje un destino truncado (journal simple
+// del instalador, como el mutation journal de gentle-ai).
 func writeDest(dest string, in io.Reader) error {
-	out, err := os.OpenFile(dest, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, filePerm(dest))
-	if err != nil {
-		return err
+	tmp := fmt.Sprintf("%s.tmp-%d", dest, os.Getpid())
+	for i := 1; ; i++ {
+		out, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, filePerm(dest))
+		if err == nil {
+			if _, err := io.Copy(out, in); err != nil {
+				out.Close()
+				os.Remove(tmp)
+				return err
+			}
+			if err := out.Close(); err != nil {
+				os.Remove(tmp)
+				return err
+			}
+			if err := os.Rename(tmp, dest); err != nil {
+				os.Remove(tmp)
+				return err
+			}
+			return nil
+		}
+		if !os.IsExist(err) {
+			return err
+		}
+		tmp = fmt.Sprintf("%s.tmp-%d-%d", dest, os.Getpid(), i)
 	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
+}
+
+// componentEqual compara por contenido (sha256) el destino con la fuente
+// del embed: mismo conjunto de archivos y mismos bytes.
+func componentEqual(fsys fs.FS, c catalog.Component, dest string) bool {
+	if c.Kind == catalog.KindDir {
+		want, err1 := hashTreeEmbed(fsys, c.Source)
+		got, err2 := hashTreeDisk(dest)
+		return err1 == nil && err2 == nil && len(want) == len(got) && mapsEqual(want, got)
 	}
-	return out.Close()
+	src, err1 := fs.ReadFile(fsys, c.Source)
+	dst, err2 := os.ReadFile(dest)
+	return err1 == nil && err2 == nil && bytes.Equal(src, dst)
+}
+
+func mapsEqual(a, b map[string][32]byte) bool {
+	for k, v := range a {
+		if b[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
+func hashTreeEmbed(fsys fs.FS, root string) (map[string][32]byte, error) {
+	out := map[string][32]byte{}
+	err := fs.WalkDir(fsys, root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, err := fs.ReadFile(fsys, path)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		out[rel] = sha256.Sum256(raw)
+		return nil
+	})
+	return out, err
+}
+
+func hashTreeDisk(root string) (map[string][32]byte, error) {
+	out := map[string][32]byte{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		out[rel] = sha256.Sum256(raw)
+		return nil
+	})
+	return out, err
 }
 
 // copyDir copia recursivamente source (en el embed) a dest.
