@@ -4,7 +4,7 @@ Catalogo central de skills para Claude Code. Las skills se auto-descubren desde
 `~/.claude/skills/` (cada una con su `SKILL.md`). Esta tabla es la referencia rapida:
 escanea triggers ANTES de codear y aplica la skill que calce.
 
-- **Total skills:** 129 (105 base + 24 contrib)
+- **Total skills:** 130 (106 base + 24 contrib)
 - **Fuente:** `~/.claude/skills/` (base en raiz, nuevas en `skills/contrib/`)
 - **Invocacion:** Claude carga la skill por su `name` del frontmatter cuando el contexto calza.
 - **Ultima sync:** 2026-12-13
@@ -151,6 +151,7 @@ escanea triggers ANTES de codear y aplica la skill que calce.
 | `linux-servidores` | Servidor seguro: SSH, firewall, respaldo. |
 | `depuracion-sistematica` | Root-cause-first para bugs y test failures. |
 | `verificacion-final` | Gate de evidencia antes de "done"/commit/PR. |
+| `desarrollo-con-subagentes` | Ejecutar un plan con un implementador nuevo por tarea, revision de especificacion y calidad por tarea, bucle de arreglo acotado y revision final de la rama (obra/superpowers, MIT). |
 | `traspaso-sesion` | Estado HANDOFF.md para traspaso de sesion. |
 | `delega-gemini` | Delegar a Gemini vía Antigravity CLI (agy -p) con Carbon/Argon/Hydrogen. |
 | `buscar-habilidades` | Descubrir/instalar skills nuevas. |
