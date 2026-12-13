@@ -7,10 +7,13 @@
   // Modelo personal no fijado aqui para estabilidad v1+v2. Ejemplo:
   // "model": "opencode/su-modelo",
   // Tema solo en cli.json con theme perfeckcode. tui.jsonc quedo obsoleto en V2 y se elimino.
-  // Catalogo MCP unificado v2 (misma logica que v1, sintaxis v2).
-  // Todos conectan al iniciar para que el agente los active solo cuando los
-  // necesita. Los pesados quedan ocultos por defecto en "permissions" y solo
-  // el agente con permiso los ve, asi no gastan tokens en los demas.
+  // Catalogo MCP con encendido bajo demanda (v2).
+  // Solo context7 (remoto, barato) queda siempre encendido.
+  // fetch, playwright y go-docs quedan apagados (disabled:true): no arrancan
+  // procesos ni cargan herramientas hasta que se necesiten. Para usarlos:
+  // disabled -> false y reiniciar opencode.
+  // packet-tracer queda encendido para los agentes de infraestructura, pero
+  // sus herramientas ya no se cargan en el agente primario (ver "agents").
   "mcp": {
     "servers": {
       "context7": {
@@ -18,21 +21,25 @@
         "url": "https://mcp.context7.com/mcp",
         "disabled": false
       },
+      // Redundante con la herramienta nativa webfetch de opencode: apagado.
       "fetch": {
         "type": "local",
         "command": ["uvx", "mcp-server-fetch"],
-        "disabled": false
+        "disabled": true
       },
+      // Pesado (Node + navegador). Encender solo para tareas E2E o web.
       "playwright": {
         "type": "local",
         "command": ["npx", "-y", "@playwright/mcp@latest"],
-        "disabled": false
+        "disabled": true
       },
+      // Solo sirve para documentacion de Go: apagado.
       "go-docs": {
         "type": "local",
         "command": ["docker", "run", "-i", "--rm", "ghcr.io/drolosoft/go-docs-mcp"],
-        "disabled": false
+        "disabled": true
       },
+      // Disponible para los agentes de infraestructura (redes CCNA).
       "packet-tracer": {
         "type": "local",
         "command": ["uvx", "--from", "packet-tracer-mcp[ui]", "packet-tracer-mcp", "--stdio"],
@@ -48,11 +55,12 @@
     { "action": "packet-tracer_*", "resource": "*", "effect": "deny" }
   ],
   // Activacion por agente v2 (misma matriz que v1).
-  // dev: fetch+playwright. informes: fetch+go-docs. redes: packet-tracer.
-  // Los 17 agentes restantes heredan el global y solo ven context7.
+  // packet-tracer solo en agentes de infraestructura: el primario perfeck
+  // ya no lo carga, asi las sesiones normales no gastan contexto.
+  // Las entradas fetch_*/playwright_*/go-docs_* quedan listas para cuando
+  // habilites esos servidores; mientras esten en disabled:true no gastan nada.
   // No toca la clave "agent" (singular) de perfeck que ya existe abajo.
   "agents": {
-    "perfeck": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
     "ingeniero-windows": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
     "ingeniero-linux": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },
     "ingeniero-despliegue": { "permissions": [{ "action": "packet-tracer_*", "resource": "*", "effect": "allow" }] },

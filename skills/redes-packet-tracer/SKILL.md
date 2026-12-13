@@ -37,8 +37,9 @@ servidor MCP, no este archivo.
   en el PATH, el servidor MCP no arranca.
 - Windows: la carpeta `extensions` de Packet Tracer exige administrador una vez,
   y el extra `[ui]` habilita modo UI y el asistente de examenes.
-- Servidor MCP registrado en `opencode.jsonc` (bloque comentado de ejemplo en
-  `opencode-v1/` y `opencode-v2/`, listo para descomentar) y sesion reiniciada.
+- Servidor MCP registrado en `opencode.jsonc` (en este repo el bloque ya viene
+  activo en `opencode-v1/`, `opencode-v2/` y `opencode/`; en otra maquina, copia
+  ese bloque) y sesion reiniciada.
 
 ## Activacion en este sistema (una vez por PC)
 
@@ -46,9 +47,10 @@ servidor MCP, no este archivo.
    `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
    Verifique con `uvx --version`. Si no lo ve en la misma sesion, use la ruta
    completa `%USERPROFILE%\.local\bin\uvx.exe`.
-2. Registre el servidor MCP: en `~/.config/opencode/opencode.jsonc` descomente el
-   bloque `packet-tracer` dentro de `mcp` (el repo trae el ejemplo para v1 y v2)
-   y reinicie opencode. En Windows el comando lleva el extra `[ui]`:
+2. Verifique el servidor MCP: en `~/.config/opencode/opencode.jsonc` el bloque
+   `packet-tracer` dentro de `mcp` ya viene activo en este repo (si instalas desde
+   cero, copia el bloque desde `opencode-v1/opencode.jsonc`) y reinicie opencode.
+   En Windows el comando lleva el extra `[ui]`:
    `["uvx", "--from", "packet-tracer-mcp[ui]", "packet-tracer-mcp", "--stdio"]`.
 3. Instale la skill upstream (obligatoria en la practica; sin ella el agente
    adivina modelos, puertos y nombres de API):

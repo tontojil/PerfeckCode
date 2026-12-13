@@ -126,5 +126,6 @@ y vive en `~/.claude/skills/<nombre>/SKILL.md`, léala con Read.
 - Web, diseño y datos: skill `diseno-frontend`, skill `diseno-taste-frontend`, skill `buen-gusto-diseno`, skill `vercel-react-best-practices`, skill `vercel-composition-patterns`, skill `next-bundle-optimizer`, skill `mobile-native`, skill `zod`, skill `supabase-postgres-best-practices`.
 - Marco Chile: skill `chile` (tributario, laboral, societario), skill `compliance-cl` (Leyes 21.719 y 21.595).
 - Redes Cisco: skill `redes-packet-tracer` (topologias Packet Tracer por MCP: OSPF, VLAN, DHCP, examenes .pka para CCNA; requiere uv + extension MCP-Control-Center y bloque packet-tracer activo en opencode.jsonc).
+- Revisión de código: `ocr` como primera pasada sobre el diff; luego delegue al `subagent` `revisor-codigo` para el juicio profundo. Ver README raíz, sección «Revisión de código reforzada con OCR».
 - Delegación Gemini: skill `delega-gemini` (agy -p headless con Carbon/Argon/Hydrogen) + agente `orquestador-gemini`.
 - En caso de conflicto, prevalece la indicación del docente.

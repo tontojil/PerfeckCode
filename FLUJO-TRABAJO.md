@@ -5,7 +5,7 @@ Instrucciones para seguir mejorando opencode en cualquier sesión nueva.
 ## 1. Dónde vive cada cosa
 
 - Esta carpeta (`PerfeckCode/`) es la fuente de verdad. Se edita aquí.
-- `opencode-v1/` es su configuracion actual V1 con `tonto-jil`. `opencode-v2/` es la configuracion nueva V2 con `perfeck`, `cli.json`, `themes/` y `plugins/` del pull. `opencode/` queda como compatibilidad con V1.
+- `opencode-v1/` es la configuracion para opencode actual (V1) con primario `tonto-jil`. `opencode-v2/` es la configuracion para OpenCode 2.0 (V2) con primario `perfeck`, `cli.json`, `themes/` y `plugins/`. `opencode/` queda como copia clasica de compatibilidad de V1.
 - Lo instalado vive en `C:/Users/.../.config/opencode/` (opencode) y `C:/Users/.../.claude/` (Claude Code + skills).
 - Ambas deben quedar gemelas. El instalador copia de aquí hacia allá con `-Version V1` por defecto y `-Version V2` para otras personas.
 

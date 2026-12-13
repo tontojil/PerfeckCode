@@ -132,5 +132,6 @@ Ingeniería, datos y Chile: `supabase-postgres-best-practices`, `vercel-react-be
 PDF que no se lee ("PDF parser FaaS call failed", "does not support pdf input"): usa `rescatar-pdf` (texto e imágenes con PyMuPDF local).
 Web: `diseno-frontend` (componente o pantalla aislada, referencia Anthropics) + `diseno-taste-frontend` (sitio empresa completo con direccion de arte y gate en navegador, referencia taste-skill v2.5.1) + `buen-gusto-diseno` (DESIGN.md para Stitch).
 Redes Cisco: `redes-packet-tracer` (topologias Packet Tracer por MCP: OSPF, VLAN, DHCP, examenes .pka para CCNA; requiere uv + extension MCP-Control-Center y bloque packet-tracer activo en opencode.jsonc).
+Revisión de código: `ocr` (Open Code Review) como primera pasada rápida sobre el diff; luego `@revisor-codigo` para el juicio profundo. Ver README, sección «Revisión de código reforzada con OCR».
 Delegación Gemini: `delega-gemini` (agy -p headless con Carbon/Argon/Hydrogen) + agente `@orquestador-gemini` (elige modelo, delega, verifica, reintenta).
 En caso de conflicto, prevalece la indicación del docente.

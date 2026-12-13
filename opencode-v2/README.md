@@ -2,6 +2,8 @@
 
 Native terminal customization for **OpenCode 2.1.2**, based on the supplied V1 session screenshot: near-black surfaces, amber Markdown emphasis, blue input accents and a right-hand subagent monitor. This is an extension, not a fork of OpenCode or a Gentle AI distribution.
 
+In this repository, V1 means the current opencode and V2 means OpenCode 2.0.
+
 ## Install and verify
 
 Requirements: OpenCode V2 (`opencode2` or `opencode` on PATH) and Git. Bun 1.4+ is required for the regression tests and the migration-aware installer.
@@ -22,7 +24,7 @@ The primary agent is **Perfeck**, selected as `perfeck` or `@perfeck`. Team comm
 
 The Subagents section displays direct children of the current session, explicit running/success/failure/interruption states, and supplied model/token measurements. Idle is not reported as success. Click a child or select **Open subagent** from the command palette. Empty sessions show an explicit empty state.
 
-Native Context, MCP and Todo sections remain host-owned. MCP entries require configured servers; Todo entries require actual tasks. The migration-aware installer enables the native todo experiment for a new server configuration. It does not copy the original machine's private MCP setup or session history.
+Native Context, MCP and Todo sections remain host-owned. MCP entries require configured servers; Todo entries require actual tasks. The migration-aware installer enables the native todo experiment for a new server configuration. It does not copy the original machine's private MCP setup or session history. The shipped V2 template uses the same on-demand MCP policy as V1: `context7` stays enabled, `fetch`, `playwright` and `go-docs` are disabled, and `packet-tracer` is enabled only for infrastructure agents; the `perfeck` primary receives no Packet Tracer tools, so network work is delegated to a subagent. For code review, pair it with Open Code Review (`ocr review`) as a cheap first pass before the `revisor-codigo` subagent; project rules live in the repository root `.opencodereview/rule.json`.
 
 ## Architecture
 
