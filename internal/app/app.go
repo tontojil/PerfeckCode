@@ -72,6 +72,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 func newFlagSet(name string, stderr io.Writer) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	// Ayuda curada (no la autogenerada "Usage of install:") ante -h/errores.
+	fs.Usage = func() { fmt.Fprint(stderr, usage) }
 	return fs
 }
 
@@ -89,16 +91,20 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 	}
 	plan, err := catalog.Plan(normalizeVersion(*version))
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		fmt.Fprintf(stderr, "ERROR: %v\n", err)
 		return 1
 	}
 	backups, err := installer.Install(assets.FS, plan, installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir})
-	for _, b := range backups {
-		fmt.Fprintf(stdout, "Respaldo: %s\n", b)
-	}
 	if err != nil {
+		// Respaldos creados antes del fallo, luego el error: orden claro.
+		for _, b := range backups {
+			fmt.Fprintf(stdout, "Respaldo: %s\n", b)
+		}
 		fmt.Fprintf(stderr, "ERROR: %v\n", err)
 		return 1
+	}
+	for _, b := range backups {
+		fmt.Fprintf(stdout, "Respaldo: %s\n", b)
 	}
 	fmt.Fprintf(stdout, "Listo. Reinicie opencode/Claude Code y pruebe: @depurador hola\n")
 	return 0
@@ -152,12 +158,15 @@ func runUninstall(args []string, stdout, stderr io.Writer) int {
 		Options: installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir},
 		Delete:  *del,
 	})
-	for _, r := range removed {
-		fmt.Fprintf(stdout, "Retirado: %s\n", r)
-	}
 	if err != nil {
+		for _, r := range removed {
+			fmt.Fprintf(stdout, "Retirado: %s\n", r)
+		}
 		fmt.Fprintf(stderr, "ERROR: %v\n", err)
 		return 1
+	}
+	for _, r := range removed {
+		fmt.Fprintf(stdout, "Retirado: %s\n", r)
 	}
 	fmt.Fprintln(stdout, "Desinstalado. settings.json y los respaldos .backup-* quedaron intactos.")
 	return 0
