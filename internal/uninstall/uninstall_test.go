@@ -3,12 +3,101 @@ package uninstall_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/tontojil/perfeckcode/internal/assets"
+	"github.com/tontojil/perfeckcode/internal/catalog"
 	"github.com/tontojil/perfeckcode/internal/installer"
 	"github.com/tontojil/perfeckcode/internal/uninstall"
 )
+
+// TestUninstallPodaSuFamiliaYDejaBackups (T9): tras un uninstall exitoso
+// se poda la familia .uninstall-* de cada destino (los más viejos, hasta
+// el conteo de retención) y la familia .backup-* queda intacta.
+func TestUninstallPodaSuFamiliaYDejaBackups(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	agents := filepath.Join(oc, "agents")
+	now := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	opts := installer.Options{Home: home, OpenCodeDir: oc, RetentionCount: 2,
+		Now: now, PythonProbe: func() (string, error) { return "python3", nil }}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	// Familias sintéticas previas al uninstall: 3 árboles uninstall y 3
+	// respaldos backup (si la poda tocara los backup, keep=2 los bajaría a 2).
+	for _, s := range []string{"20260101-030405", "20260102-030405", "20260103-030405"} {
+		for _, familia := range []string{"uninstall", "backup"} {
+			if err := os.MkdirAll(agents+"."+familia+"-"+s, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	removed, err := uninstall.Run(uninstall.Options{Options: opts})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) == 0 {
+		t.Fatal("uninstall no retiró nada")
+	}
+	if _, err := os.Stat(agents); !os.IsNotExist(err) {
+		t.Fatal("uninstall debió mover agents")
+	}
+	// Familia uninstall podada a keep=2: quedan el sintético más nuevo y
+	// el árbol reversible recién creado.
+	if n := cuentaFamiliaF(t, agents, "uninstall"); n != 2 {
+		t.Fatalf("quedaron %d árboles uninstall, se esperaban 2", n)
+	}
+	if _, err := os.Stat(agents + ".uninstall-20260103-030405"); err != nil {
+		t.Fatalf("debía sobrevivir el sintético más nuevo: %v", err)
+	}
+	if _, err := os.Stat(agents + ".uninstall-20260901-000000"); err != nil {
+		t.Fatalf("falta el respaldo reversible recién creado: %v", err)
+	}
+	// Familia backup intacta: los tres sintéticos siguen.
+	if n := cuentaFamiliaF(t, agents, "backup"); n != 3 {
+		t.Fatalf("la poda de uninstall debió dejar la familia backup intacta, quedan %d", n)
+	}
+	for _, s := range []string{"20260101-030405", "20260102-030405", "20260103-030405"} {
+		if _, err := os.Stat(agents + ".backup-" + s); err != nil {
+			t.Fatalf("la poda de uninstall no debió tocar el backup %s: %v", s, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); err != nil {
+		t.Fatalf("uninstall no debe tocar settings.json: %v", err)
+	}
+}
+
+// cuentaFamiliaF cuenta los miembros con forma exacta de una familia
+// junto a dest (espejo del criterio interno; helper local del paquete).
+func cuentaFamiliaF(t *testing.T, dest, familia string) int {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Dir(dest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix := filepath.Base(dest) + "." + familia + "-"
+	n := 0
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), prefix) {
+			continue
+		}
+		if marcaF.MatchString(e.Name()[len(prefix):]) {
+			n++
+		}
+	}
+	return n
+}
+
+var marcaF = regexp.MustCompile(`^\d{8}-\d{6}(-\d+)?$`)
 
 // TestUninstallAntigravityResolution: para la misma entrada (flag, env,
 // legado o --home explícito), uninstall resuelve exactamente el mismo

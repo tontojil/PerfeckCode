@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/tontojil/perfeckcode/internal/assets"
@@ -33,6 +34,7 @@ Uso:
   perfeckcode doctor  [--version v1|v2] [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--antigravity-dir DIR] [--installed]
   perfeckcode verify
   perfeckcode uninstall [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--antigravity-dir DIR] [--delete]
+  perfeckcode backups [--home DIR] [--opencode-dir DIR] [--codex-dir DIR] [--antigravity-dir DIR] [--prune[=N]]
   perfeckcode version
   perfeckcode help
 
@@ -43,9 +45,14 @@ install     Instala el perfil v1 (opencode actual) o v2 (OpenCode 2.0), más
             ~/.gemini/antigravity-cli solo si ya existe; ~/.gemini/config).
             Respalda lo existente como .backup-<fecha>; nunca sobrescribe
             ~/.claude/settings.json (lo crea desde la plantilla si falta,
-            create-only). Sin intérprete Python (python3/python/py) el
-            install NO aborta: omite con un aviso los hooks que lo
-            necesitan (exit 0) y deja cableados los demás.
+            create-only). Con retención automática: cada destino conserva
+            como máximo 5 respaldos .backup-* (se eliminan siempre los más
+            viejos, jamás uno fijado con "pinned": true en su
+            manifest.json) y si el contenido a respaldar es idéntico al del
+            respaldo más reciente no se crea otro árbol. Sin intérprete
+            Python (python3/python/py) el install NO aborta: omite con un
+            aviso los hooks que lo necesitan (exit 0) y deja cableados los
+            demás.
 doctor      Verifica el contenido embebido; con --installed compara además
             el home destino contra el embed y revisa los hooks declarados
             en <home>/.claude/settings.json: cada comando debe apuntar a
@@ -59,7 +66,17 @@ doctor      Verifica el contenido embebido; con --installed compara además
 verify      Alias de doctor; acepta los mismos flags (incluido --installed).
 uninstall   Retira lo instalado a .uninstall-<fecha> (o --delete para borrar),
             resolviendo Antigravity con la misma precedencia que install.
-            No toca settings.json ni los respaldos .backup-*.
+            No toca settings.json ni los respaldos .backup-*. Con la misma
+            retención automática: cada destino conserva como máximo 5
+            árboles .uninstall-* (se eliminan los más viejos; los
+            .backup-* quedan intactos).
+backups     Lista los respaldos .backup-<fecha> y los árboles reversibles
+            .uninstall-<fecha> de los destinos resueltos (misma precedencia
+            que install). Con --prune poda: sin valor deja la retención por
+            defecto (5 por destino y familia; se eliminan siempre los más
+            viejos y jamás un respaldo fijado con "pinned": true en su
+            manifest.json); --prune=N deja N por familia y --prune=0
+            elimina todos los no fijados.
 `
 
 // Run ejecuta el CLI y devuelve el código de salida.
@@ -76,6 +93,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runDoctor(cmd, rest, stdout, stderr)
 	case "uninstall":
 		return runUninstall(rest, stdout, stderr)
+	case "backups":
+		return runBackups(rest, stdout, stderr)
 	case "version", "--version", "-v":
 		if len(rest) > 0 {
 			fmt.Fprintf(stderr, "argumento no reconocido: %s\n\n%s", rest[0], usage)
@@ -131,6 +150,126 @@ func rejectPositional(fs *flag.FlagSet, stderr io.Writer) bool {
 	return false
 }
 
+// pruneFlag acepta --prune (retención por defecto), --prune=N (N por
+// destino y familia) y --prune=0 (eliminar todos los no fijados).
+// IsBoolFlag permite --prune sin valor; con valor hay que usar =.
+type pruneFlag struct {
+	set  bool
+	keep int
+}
+
+func (f *pruneFlag) String() string {
+	if !f.set {
+		return ""
+	}
+	return strconv.Itoa(f.keep)
+}
+
+func (f *pruneFlag) Set(s string) error {
+	f.set = true
+	if s == "true" {
+		f.keep = installer.DefaultRetentionCount
+		return nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 {
+		return fmt.Errorf("--prune admite un entero >= 0 o ningún valor (retención por defecto %d)", installer.DefaultRetentionCount)
+	}
+	f.keep = n
+	return nil
+}
+
+func (f *pruneFlag) IsBoolFlag() bool { return true }
+
+// runBackups lista (y con --prune poda) los respaldos y árboles
+// reversibles de los destinos resueltos con la misma precedencia que
+// install/uninstall. El listado imprime exactamente las rutas que la
+// poda considera.
+func runBackups(args []string, stdout, stderr io.Writer) int {
+	fs := newFlagSet("backups", stdout, stderr)
+	home := fs.String("home", "", "home destino (defecto: home del usuario)")
+	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
+	codexDir := fs.String("codex-dir", "", "dir de Codex (defecto: CODEX_HOME o ~/.codex)")
+	agDir := fs.String("antigravity-dir", "", "dir de Antigravity (misma resolución que install)")
+	prune := &pruneFlag{}
+	fs.Var(prune, "prune", "podar: sin valor usa la retención por defecto (5 por destino y familia); --prune=N deja N; --prune=0 elimina los no fijados")
+	if ok, code := parseOrHelp(fs, args, stdout, stderr); !ok {
+		return code
+	}
+	if rejectPositional(fs, stderr) {
+		return 1
+	}
+	opts := installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir}
+	h, oc, cx, err := opts.Resolve()
+	if err != nil {
+		fmt.Fprintf(stderr, "ERROR: %v\n", err)
+		return 1
+	}
+	ag := installer.ResolveAntigravityDir(h, opts.AntigravityDir, opts.Home != "")
+	// Destinos únicos de todo el catálogo, en orden del catálogo (v1 y v2
+	// comparten destinos de opencode: no listar dos veces).
+	var dests []string
+	vistos := map[string]bool{}
+	for _, c := range catalog.All() {
+		dest := installer.TargetAbsWith(c, h, oc, cx, ag)
+		if vistos[dest] {
+			continue
+		}
+		vistos[dest] = true
+		dests = append(dests, dest)
+	}
+	if prune.set {
+		return podarBackups(dests, prune.keep, stdout, stderr)
+	}
+	total := 0
+	for _, dest := range dests {
+		entries, err := installer.ListBackups(dest)
+		if err != nil {
+			fmt.Fprintf(stderr, "ERROR: %v\n", err)
+			return 1
+		}
+		for _, e := range entries {
+			etiqueta := "Respaldo"
+			if e.Source == installer.BackupSourceUninstall {
+				etiqueta = "Reversible"
+			}
+			anot := ""
+			if e.Pinned {
+				anot = " (fijado)"
+			}
+			fmt.Fprintf(stdout, "%s: %s%s\n", etiqueta, e.Path, anot)
+			total++
+		}
+	}
+	if total == 0 {
+		fmt.Fprintln(stdout, "Sin respaldos .backup-* ni .uninstall-* para los destinos resueltos.")
+	}
+	return 0
+}
+
+// podarBackups poda ambas familias de cada destino con el conteo pedido
+// e informa lo eliminado. Un fallo de poda por respaldo es aviso; solo
+// un error de listado aborta.
+func podarBackups(dests []string, keep int, stdout, stderr io.Writer) int {
+	familias := []installer.BackupSource{installer.BackupSourceInstall, installer.BackupSourceUninstall}
+	for _, dest := range dests {
+		for _, source := range familias {
+			removed, avisos, err := installer.Prune(dest, source, keep)
+			for _, aviso := range avisos {
+				fmt.Fprintf(stdout, "AVISO: %s\n", aviso)
+			}
+			if err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return 1
+			}
+			for _, r := range removed {
+				fmt.Fprintf(stdout, "Podado: %s\n", r)
+			}
+		}
+	}
+	return 0
+}
+
 func runInstall(args []string, stdout, stderr io.Writer) int {
 	fs := newFlagSet("install", stdout, stderr)
 	version := fs.String("version", "v1", "perfil a instalar: v1 o v2")
@@ -149,7 +288,8 @@ func runInstall(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "ERROR: %v\n", err)
 		return 1
 	}
-	backups, omitidos, err := installer.Install(assets.FS, plan, installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir, PythonProbe: pythonProbe})
+	backups, omitidos, err := installer.Install(assets.FS, plan, installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir, PythonProbe: pythonProbe,
+		Warn: func(aviso string) { fmt.Fprintf(stdout, "AVISO: %s\n", aviso) }})
 	if err != nil {
 		// Respaldos creados antes del fallo, luego el error: orden claro.
 		for _, b := range backups {
@@ -235,8 +375,9 @@ func runUninstall(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	removed, err := uninstall.Run(uninstall.Options{
-		Options: installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir},
-		Delete:  *del,
+		Options: installer.Options{Home: *home, OpenCodeDir: *ocDir, CodexDir: *codexDir, AntigravityDir: *agDir,
+			Warn: func(aviso string) { fmt.Fprintf(stdout, "AVISO: %s\n", aviso) }},
+		Delete: *del,
 	})
 	if err != nil {
 		for _, r := range removed {

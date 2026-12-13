@@ -37,8 +37,10 @@ func Run(opts Options) ([]string, error) {
 		now = time.Now()
 	}
 	var removed []string
+	var dests []string
 	for _, c := range catalog.UninstallPlan() {
 		dest := installer.TargetAbsWith(c, home, ocDir, codexDir, agDir)
+		dests = append(dests, dest)
 		if _, err := os.Lstat(dest); os.IsNotExist(err) {
 			continue
 		}
@@ -59,6 +61,12 @@ func Run(opts Options) ([]string, error) {
 					if err := os.Rename(dest, bk); err != nil {
 						return removed, fmt.Errorf("%s: %w", c.Name, err)
 					}
+					// Manifiesto del respaldo reversible (T9): sin checksum,
+					// la dedup solo aplica a respaldos de install. Un fallo
+					// aquí es aviso: el árbol reversible ya está creado.
+					if rerr := installer.RecordBackup(bk, installer.BackupSourceUninstall, now, ""); rerr != nil && opts.Warn != nil {
+						opts.Warn(fmt.Sprintf("respaldo %s: no se pudo escribir el manifiesto: %v", bk, rerr))
+					}
 					break loop
 				default:
 					return removed, fmt.Errorf("%s: comprobar respaldo %s: %w", c.Name, bk, err)
@@ -66,6 +74,16 @@ func Run(opts Options) ([]string, error) {
 			}
 		}
 		removed = append(removed, dest)
+	}
+	// Poda (T9): tras un uninstall exitoso, cada destino conserva como
+	// máximo la retención configurada de árboles .uninstall-*. Los
+	// .backup-* de install quedan intactos: la poda es solo de su propia
+	// familia. Los fallos de poda son avisos, jamás invalidan el
+	// uninstall que exitó.
+	for _, dest := range dests {
+		if perr := opts.Options.PruneDest(dest, installer.BackupSourceUninstall); perr != nil && opts.Warn != nil {
+			opts.Warn(fmt.Sprintf("poda de %s: %v", dest, perr))
+		}
 	}
 	return removed, nil
 }

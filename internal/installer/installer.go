@@ -15,6 +15,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -41,6 +43,22 @@ type Options struct {
 	// Un probe que falla no aborta el install: degrada solo los hooks que
 	// lo necesitan (T28) y el llamador avisa con los omitidos.
 	PythonProbe func() (string, error)
+
+	// RetentionCount fija el tope de respaldos por destino y familia tras
+	// install/uninstall (T9): 0 usa DefaultRetentionCount, un valor
+	// negativo desactiva la poda. El comando `backups --prune=N` usa su
+	// propio conteo explícito vía installer.Prune.
+	RetentionCount int
+
+	// Warn reporta avisos no fatales (poda que no pudo eliminar un
+	// respaldo, manifiesto ilegible). nil los descarta; el CLI pasa un
+	// escritor de "AVISO: ...".
+	Warn func(string)
+
+	// RemoveAll reemplaza os.RemoveAll SOLO dentro de la poda, inyectable
+	// para tests. nil usa os.RemoveAll. El --delete de uninstall no pasa
+	// por aquí: usa os.RemoveAll directamente.
+	RemoveAll func(string) error
 }
 
 // DefaultPythonProbe resuelve el intérprete de hooks Python con la
@@ -64,6 +82,48 @@ func (o Options) ProbePython() func() (string, error) {
 		return o.PythonProbe
 	}
 	return DefaultPythonProbe
+}
+
+// retention resuelve el conteo efectivo de retención: 0 usa el defecto
+// documentado y un valor negativo desactiva la poda.
+func (o Options) retention() int {
+	switch {
+	case o.RetentionCount > 0:
+		return o.RetentionCount
+	case o.RetentionCount < 0:
+		return -1
+	default:
+		return DefaultRetentionCount
+	}
+}
+
+func (o Options) warnf(format string, args ...any) {
+	if o.Warn != nil {
+		o.Warn(fmt.Sprintf(format, args...))
+	}
+}
+
+func (o Options) removeFn() func(string) error {
+	if o.RemoveAll != nil {
+		return o.RemoveAll
+	}
+	return os.RemoveAll
+}
+
+// PruneDest poda la familia source de dest con la retención de las
+// Options. La comparten install (familia .backup-*) y uninstall (familia
+// .uninstall-*) tras una operación exitosa. Los fallos por respaldo son
+// avisos (vía Warn) y jamás invalidan la operación que exitó; solo un
+// error de listado vuelve como error.
+func (o Options) PruneDest(dest string, source BackupSource) error {
+	if o.retention() < 0 {
+		return nil
+	}
+	_, avisos, err := pruneFamily(dest, source, o.retention(), o.removeFn())
+	for _, aviso := range avisos {
+		o.warnf("%s", aviso)
+	}
+	return err
 }
 
 // Resolve devuelve Home, OpenCodeDir y CodexDir efectivos.
@@ -163,6 +223,269 @@ func targetAbs(c catalog.Component, home, openCodeDir, codexDir, antigravityDir 
 
 func stamp(t time.Time) string { return t.Format("20060102-150405") }
 
+// ===== Retención de respaldos (T9) =====
+//
+// Diseño tomado (MIT, Gentleman-Programming/gentle-ai, internal/backup
+// manifest.go + retention.go) de cuatro ideas suyas, no de su código: la
+// enumeración de fuente (BackupSource), un conteo de retención por
+// defecto (DefaultRetentionCount), el fijado (pinned) y una clave de
+// deduplicación (checksum). Todo vive aquí, en un solo lugar:
+//
+//   - Cada destino conserva como máximo DefaultRetentionCount respaldos
+//     por familia: <dest>.backup-<marca> para install y
+//     <dest>.uninstall-<marca> para uninstall. Siempre se eliminan los
+//     más viejos y jamás una ruta que no coincida con la forma exacta.
+//   - Un respaldo fijado ("pinned": true en su manifiesto) no cuenta
+//     para la retención y jamás se elimina.
+//   - La poda corre sola tras un install y tras un uninstall exitosos
+//     (Options.PruneDest) y manualmente con `perfeckcode backups
+//     --prune[=N]` (installer.Prune). El defecto está documentado en
+//     docs/quickstart.md y en la ayuda del CLI.
+//   - Los fallos de poda son avisos (Options.Warn) y jamás invalidan la
+//     operación que exitó.
+
+// DefaultRetentionCount es el número de respaldos que se conservan por
+// defecto por destino y familia (documentado en docs/quickstart.md y en
+// la ayuda del comando backups). Los respaldos fijados no cuentan.
+const DefaultRetentionCount = 5
+
+// BackupSource identifica qué operación creó un respaldo. Determina la
+// familia de nombres: install → <dest>.backup-<marca>, uninstall →
+// <dest>.uninstall-<marca>.
+type BackupSource string
+
+const (
+	// BackupSourceInstall: respaldo creado antes de copiar en un install.
+	BackupSourceInstall BackupSource = "install"
+	// BackupSourceUninstall: respaldo reversible creado por un uninstall.
+	BackupSourceUninstall BackupSource = "uninstall"
+)
+
+// suffix devuelve el sufijo de familia de cada fuente. Vacío para valores
+// desconocidos: esos no tienen familia que podar.
+func (s BackupSource) suffix() string {
+	switch s {
+	case BackupSourceInstall:
+		return "backup"
+	case BackupSourceUninstall:
+		return "uninstall"
+	default:
+		return ""
+	}
+}
+
+// backupManifest es el manifiesto mínimo de un respaldo (reducción del
+// manifest.go de gentle-ai a lo que la poda necesita). Vive dentro del
+// árbol respaldado (manifest.json) cuando el respaldo es un directorio,
+// y en el sidecar <respaldo>.manifest.json cuando es un archivo. Los
+// respaldos previos a la retención no tienen manifiesto: se podan por
+// forma, pero no se pueden fijar ni deduplicar.
+type backupManifest struct {
+	Source    BackupSource `json:"source"`
+	CreatedAt time.Time    `json:"created_at"`
+	// Checksum es la clave de dedup: huella de contenido del destino en
+	// el momento del respaldo. Vacío = sin dedup posible.
+	Checksum string `json:"checksum,omitempty"`
+	// Pinned protege el respaldo de toda poda y lo saca del conteo de
+	// retención. Se fija editando el manifiesto a mano.
+	Pinned bool `json:"pinned,omitempty"`
+}
+
+const manifestName = "manifest.json"
+
+// manifestPathFor devuelve dónde vive el manifiesto de un respaldo:
+// dentro si el respaldo es un directorio (el árbol queda autocontenido),
+// sidecar hermano si es un archivo (un archivo no contiene nada).
+func manifestPathFor(member string) string {
+	if info, err := os.Lstat(member); err == nil && info.IsDir() {
+		return filepath.Join(member, manifestName)
+	}
+	return member + ".manifest.json"
+}
+
+func readBackupManifest(member string) (backupManifest, bool) {
+	raw, err := os.ReadFile(manifestPathFor(member))
+	if err != nil {
+		return backupManifest{}, false
+	}
+	var m backupManifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return backupManifest{}, false
+	}
+	return m, true
+}
+
+func writeBackupManifest(member string, m backupManifest) error {
+	raw, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(manifestPathFor(member), append(raw, '\n'), 0o644)
+}
+
+// RecordBackup escribe el manifiesto de un respaldo ya creado. Lo
+// comparten el instalador (.backup-*) y el uninstall (.uninstall-*, que
+// no calcula checksum: la dedup solo aplica a respaldos de install).
+func RecordBackup(member string, source BackupSource, createdAt time.Time, checksum string) error {
+	return writeBackupManifest(member, backupManifest{Source: source, CreatedAt: createdAt, Checksum: checksum})
+}
+
+// stampShape valida la marca de un respaldo: 8 dígitos, guion, 6 dígitos,
+// con un -N opcional del desempate de uniqueBackup.
+var stampShape = regexp.MustCompile(`^\d{8}-\d{6}(-\d+)?$`)
+
+// familyMembers devuelve los hermanos de dest con la forma EXACTA
+// <base>.<sufijo>-<marca>[-N], del más viejo al más nuevo (la marca es de
+// ancho fijo: el orden léxico es el cronológico). Cualquier otra ruta —
+// archivos, otros sufijos, marcas incompletas o nombres parecidos — queda
+// fuera: la poda jamás la toca.
+func familyMembers(dest, suffix string) ([]string, error) {
+	dir := filepath.Dir(dest)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("listar %s: %w", dir, err)
+	}
+	prefix := filepath.Base(dest) + "." + suffix + "-"
+	var out []string
+	for _, e := range entries {
+		rest, ok := strings.CutPrefix(e.Name(), prefix)
+		if !ok || !stampShape.MatchString(rest) {
+			continue
+		}
+		out = append(out, filepath.Join(dir, e.Name()))
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// pruneFamily aplica la retención a UNA familia de un destino: conserva a
+// lo sumo keep respaldos sin fijar — los fijados no cuentan ni se
+// eliminan — y elimina siempre los más viejos. keep<0 no hace nada;
+// keep==0 elimina todos los sin fijar. Devuelve las rutas eliminadas y
+// avisos por respaldo que no se pudo eliminar (la poda continúa con los
+// demás; el error solo cubre fallos de listado).
+func pruneFamily(dest string, source BackupSource, keep int, remove func(string) error) (removed, avisos []string, err error) {
+	if keep < 0 || source.suffix() == "" {
+		return nil, nil, nil
+	}
+	members, err := familyMembers(dest, source.suffix())
+	if err != nil {
+		return nil, nil, err
+	}
+	var sinFijar []string
+	for _, m := range members {
+		if m0, ok := readBackupManifest(m); ok && m0.Pinned {
+			continue // fijado: jamás se elimina ni cuenta
+		}
+		sinFijar = append(sinFijar, m)
+	}
+	exceso := len(sinFijar) - keep
+	if exceso <= 0 {
+		return nil, nil, nil
+	}
+	for _, m := range sinFijar[:exceso] { // los más viejos primero
+		if rerr := remove(m); rerr != nil {
+			avisos = append(avisos, fmt.Sprintf("poda: no se pudo eliminar %s: %v", m, rerr))
+			continue
+		}
+		// Sidecar del manifiesto de un respaldo-archivo: muere con él.
+		// Mejor esfuerzo: un sidecar huérfano es inocuo.
+		_ = os.Remove(m + ".manifest.json")
+		removed = append(removed, m)
+	}
+	return removed, avisos, nil
+}
+
+// Prune aplica la retención a la familia source de dest y devuelve las
+// rutas eliminadas (más viejas primero) y avisos no fatales. La usa el
+// comando `backups --prune=N`; install y uninstall podan con la retención
+// por defecto vía Options.PruneDest.
+func Prune(dest string, source BackupSource, keep int) (removed, avisos []string, err error) {
+	return pruneFamily(filepath.Clean(dest), source, keep, os.RemoveAll)
+}
+
+// BackupEntry es un respaldo detectado junto a un destino.
+type BackupEntry struct {
+	Path   string
+	Source BackupSource
+	Pinned bool
+}
+
+// ListBackups lista, para un destino, los miembros de ambas familias con
+// la forma exacta: exactamente las rutas que Prune considera. Del más
+// viejo al más nuevo dentro de cada familia.
+func ListBackups(dest string) ([]BackupEntry, error) {
+	var out []BackupEntry
+	for _, source := range []BackupSource{BackupSourceInstall, BackupSourceUninstall} {
+		members, err := familyMembers(dest, source.suffix())
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range members {
+			pinned := false
+			if m0, ok := readBackupManifest(m); ok {
+				pinned = m0.Pinned
+			}
+			out = append(out, BackupEntry{Path: m, Source: source, Pinned: pinned})
+		}
+	}
+	return out, nil
+}
+
+// contentKey es la clave de dedup: huella de contenido de una ruta.
+// Archivo: sha256 de sus bytes. Directorio: sha256 compuesto de las líneas
+// "rel:hash\n" de su árbol (rutas relativas ordenadas, como el checksum
+// compuesto de gentle-ai). Vacío si no se puede leer: sin clave no hay
+// dedup y se respalda normalmente.
+func contentKey(path string) string {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return ""
+	}
+	if !info.IsDir() {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return ""
+		}
+		sum := sha256.Sum256(raw)
+		return fmt.Sprintf("%x", sum)
+	}
+	tree, err := hashTreeDisk(path)
+	if err != nil {
+		return ""
+	}
+	rels := make([]string, 0, len(tree))
+	for rel := range tree {
+		rels = append(rels, rel)
+	}
+	sort.Strings(rels)
+	var sb strings.Builder
+	for _, rel := range rels {
+		fmt.Fprintf(&sb, "%s:%x\n", rel, tree[rel])
+	}
+	composite := sha256.Sum256([]byte(sb.String()))
+	return fmt.Sprintf("%x", composite)
+}
+
+// newestChecksum devuelve el checksum del respaldo más nuevo de la
+// familia que tenga manifiesto legible con checksum. Vacío si no hay
+// dedup posible (sin respaldos, sin manifiestos o sin checksum).
+func newestChecksum(dest string, source BackupSource) string {
+	members, err := familyMembers(dest, source.suffix())
+	if err != nil {
+		return ""
+	}
+	for i := len(members) - 1; i >= 0; i-- {
+		if m, ok := readBackupManifest(members[i]); ok && m.Checksum != "" {
+			return m.Checksum
+		}
+	}
+	return ""
+}
+
 // uniqueBackup devuelve un nombre de respaldo libre para destino.
 // Ante un error que no sea "no existe" aborta: seguir probando nombres
 // ante EACCES/ENOTDIR colgaría la instalación en vez de fallar.
@@ -181,19 +504,33 @@ func uniqueBackup(destino, sufijo string, t time.Time) (string, error) {
 	}
 }
 
-// backup mueve destino a su respaldo. Devuelve la ruta creada o "" si no había nada.
-func backup(destino, sufijo string, t time.Time) (string, error) {
+// backup mueve destino a su respaldo. Devuelve la ruta creada y si el
+// respaldo se omitió por dedup: destino inexistente (sin respaldo ni
+// dedup) o contenido idéntico al del respaldo más reciente de la misma
+// familia (diseño de gentle-ai), que ya lo preserva, así que no se crea
+// otro árbol. Con dedup el llamador debe eliminar el destino antes de
+// copiar, para que la copia lo reemplace completo.
+func backup(destino, sufijo string, t time.Time, source BackupSource, opts Options) (string, bool, error) {
 	if _, err := os.Lstat(destino); os.IsNotExist(err) {
-		return "", nil
+		return "", false, nil
+	}
+	key := contentKey(destino)
+	if key != "" && newestChecksum(destino, source) == key {
+		return "", true, nil
 	}
 	bk, err := uniqueBackup(destino, sufijo, t)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if err := os.Rename(destino, bk); err != nil {
-		return "", fmt.Errorf("respaldar %s: %w", destino, err)
+		return "", false, fmt.Errorf("respaldar %s: %w", destino, err)
 	}
-	return bk, nil
+	if err := RecordBackup(bk, source, t, key); err != nil {
+		// El respaldo ya está creado: perder el manifiesto solo cuesta
+		// fijado y dedup, jamás invalida el install.
+		opts.warnf("respaldo %s: no se pudo escribir el manifiesto: %v", bk, err)
+	}
+	return bk, false, nil
 }
 
 // checkNoSymlink rechaza destinos cuyo padre (dentro del límite) sea un
@@ -228,8 +565,10 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 	if now.IsZero() {
 		now = time.Now()
 	}
+	var dests []string
 	for _, c := range plan {
 		dest := targetAbs(c, home, ocDir, codexDir, agDir)
+		dests = append(dests, dest)
 		bound := home
 		switch c.Route {
 		case catalog.RouteOpenCode:
@@ -255,10 +594,17 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 			// reaplicar permisos (un .sh/.py puede haber perdido el +x).
 			fixPerms(fsys, c, dest)
 			continue
-		} else if bk, err := backup(dest, "backup", now); err != nil {
+		} else if bk, dedup, err := backup(dest, "backup", now, BackupSourceInstall, opts); err != nil {
 			return backups, omitidosPython, err
 		} else if bk != "" {
 			backups = append(backups, bk)
+		} else if dedup {
+			// El respaldo más reciente ya preserva este contenido: eliminar
+			// el destino para que la copia lo reemplace completo, sin
+			// heredar archivos que el embed ya no trae.
+			if err := os.RemoveAll(dest); err != nil {
+				return backups, omitidosPython, fmt.Errorf("%s: %w", c.Name, err)
+			}
 		}
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			return backups, omitidosPython, err
@@ -275,6 +621,14 @@ func Install(fsys fs.FS, plan []catalog.Component, opts Options) (backups []stri
 		}
 		if err != nil {
 			return backups, omitidosPython, fmt.Errorf("%s (%s -> %s): %w", c.Name, c.Source, dest, err)
+		}
+	}
+	// Poda (T9): tras un install exitoso cada destino conserva como
+	// máximo la retención configurada de respaldos .backup-*. Los fallos
+	// de poda son avisos y jamás invalidan el install que exitó.
+	for _, dest := range dests {
+		if perr := opts.PruneDest(dest, BackupSourceInstall); perr != nil {
+			opts.warnf("poda de %s: %v", dest, perr)
 		}
 	}
 	return backups, omitidosPython, nil

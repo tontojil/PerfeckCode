@@ -29,7 +29,18 @@ En Windows puede usar el wrapper clásico: `powershell -ExecutionPolicy Bypass -
 - Antigravity: rules always-on, 34 agentes, skills y `mcp_config.json` (solo si no existe) en `~/.gemini/config/`. El destino se resuelve con esta precedencia (de mayor a menor): `--antigravity-dir DIR`; `--home DIR` explícito (que da `<DIR>/.gemini/config`, aislado igual que `CODEX_HOME` con `--home`); `$ANTIGRAVITY_CONFIG_DIR` (solo sin `--home` explícito); el directorio legado `~/.gemini/antigravity-cli` (instalaciones previas a agy 1.4) solo si ya existe y el nuevo no — nunca se crea un segundo árbol desde el legado; `~/.gemini/config`.
 - `~/.claude/settings.json` solo se crea desde la plantilla si no existe: **nunca se sobrescribe**. Complete ahí sus claves de proveedor. La plantilla generada ya declara el bloque `hooks`: los 6 hooks de `~/.claude/hooks/` quedan cableados a sus eventos (PreToolUse/Bash, UserPromptSubmit, SessionStart, Stop) y todos los comandos pasan por el despachador políglota `~/.claude/scripts/run-hook.cmd` (T4): el hook va por nombre corto detrás del despachador, que lo resuelve contra `hooks/`. El despachador es cmd/bash a la vez: en Linux/macOS corre como script POSIX y en Windows busca un bash real de Git for Windows (rechazando los shims de WSL y el alias de Python de la Store); si no hay shell o intérprete, avisa en stderr y falla en vez de fingir que el hook pasó. El hook Python (`handoff-session-start.py`) necesita un intérprete: el instalador usa `python3`, `python` o `py -3` (el primero que encuentre en PATH) y lo pone detrás del despachador (`run-hook.cmd <intérprete> handoff-session-start.py`). **Sin ninguno, el install no aborta**: omite con un aviso solo los hooks que necesitan Python (exit 0) y deja cableados los hooks de shell. Para habilitarlos después: instale Python, borre `~/.claude/settings.json` y vuelva a ejecutar `perfeckcode install` (es create-only y nunca se sobrescribe). `doctor --installed` valida el wiring: fallo si un hook resuelto por el despachador no existe; aviso (no fallo) si el settings no declara hooks, si un hook se omitió por falta de Python, o si hay Python disponible y el settings instalado no tiene ese hook (misma remediación: borrar `settings.json` y reinstalar).
 
-Toda instalación previa se respalda como `<ruta>.backup-<fecha>` antes de copiar.
+Toda instalación previa se respalda como `<ruta>.backup-<fecha>` antes de copiar, con retención automática: cada destino conserva como máximo **5** respaldos por familia — `install` poda los `.backup-*` y `uninstall` poda los `.uninstall-*` — eliminando siempre los más viejos y jamás una ruta que no tenga la forma exacta `<dest>.backup-<fecha>` o `<dest>.uninstall-<fecha>`. Si el contenido a respaldar es idéntico al del respaldo más reciente, no se crea otro árbol (dedup). Para conservar un respaldo indefinidamente, ponga `"pinned": true` en su `manifest.json` (dentro del árbol respaldado, o en el sidecar `<respaldo>.manifest.json` si el respaldo es un archivo): los fijados no cuentan para la retención y jamás se eliminan.
+
+## Respaldos: listar y podar
+
+```bash
+perfeckcode backups                # lista .backup-* y .uninstall-* de los destinos resueltos
+perfeckcode backups --prune        # poda con la retención por defecto (5 por destino y familia)
+perfeckcode backups --prune=2      # deja 2 por destino y familia
+perfeckcode backups --prune=0      # elimina todos los respaldos no fijados
+```
+
+`backups` acepta los mismos flags de resolución que `install` (`--home`, `--opencode-dir`, `--codex-dir`, `--antigravity-dir`) y lista exactamente las rutas que la poda considera. La poda corre además sola tras cada `install` y `uninstall` exitosos; un fallo de poda es un aviso y jamás invalida la operación que exitó.
 
 ## Desinstalar / volver atrás
 
@@ -40,7 +51,7 @@ perfeckcode uninstall --delete   # borra directamente
 
 `uninstall` resuelve Antigravity con la misma precedencia que `install` (incluidos `--antigravity-dir` y `$ANTIGRAVITY_CONFIG_DIR`): con los mismos flags y entorno retira exactamente los destinos que instaló.
 
-`settings.json` y los respaldos `.backup-*` quedan intactos en ambos casos.
+`settings.json` y los respaldos `.backup-*` quedan intactos en ambos casos; los árboles `.uninstall-*` se podan solos (5 por destino, como arriba).
 
 ## Verificación rápida
 

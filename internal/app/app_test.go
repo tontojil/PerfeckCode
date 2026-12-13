@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -301,5 +302,228 @@ func TestUninstallAntigravityDirFlag(t *testing.T) {
 				t.Fatalf("uninstall no debe retirar mcp_config.json de %s: %v", ag, err)
 			}
 		})
+	}
+}
+
+// ===== T9: comando backups =====
+
+// formasRespaldo valida la marca de respaldo AAAAMMDD-HHMMSS[-N]: espejo
+// del criterio interno.
+var formasRespaldo = regexp.MustCompile(`^\d{8}-\d{6}(-\d+)?$`)
+
+// mkBackup crea un miembro de familia (dir) junto a dest; con fijado,
+// le escribe un manifest.json con "pinned": true.
+func mkBackup(t *testing.T, dest, familia, stamp string, fijado bool) string {
+	t.Helper()
+	p := dest + "." + familia + "-" + stamp
+	if err := os.MkdirAll(p, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if fijado {
+		source := "install"
+		if familia == "uninstall" {
+			source = "uninstall"
+		}
+		if err := os.WriteFile(filepath.Join(p, "manifest.json"),
+			[]byte(`{"source":"`+source+`","pinned":true}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return p
+}
+
+// lineasRespaldo extrae ruta→etiqueta de la salida de `backups`: toda
+// línea no vacía debe ser "Respaldo: <ruta>[ (fijado)]" o
+// "Reversible: <ruta>[ (fijado)]".
+func lineasRespaldo(t *testing.T, salida string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, line := range strings.Split(salida, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		etiqueta, ruta, ok := strings.Cut(line, ": ")
+		if !ok || (etiqueta != "Respaldo" && etiqueta != "Reversible") {
+			t.Fatalf("línea inesperada en el listado: %q", line)
+		}
+		ruta = strings.TrimSuffix(ruta, " (fijado)")
+		out[ruta] = etiqueta
+	}
+	return out
+}
+
+// contarFamilia cuenta miembros con forma exacta de una familia junto a
+// dest.
+func contarFamilia(dest, familia string) int {
+	entries, err := os.ReadDir(filepath.Dir(dest))
+	if err != nil {
+		return -1
+	}
+	prefix := filepath.Base(dest) + "." + familia + "-"
+	n := 0
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), prefix) {
+			continue
+		}
+		if formasRespaldo.MatchString(e.Name()[len(prefix):]) {
+			n++
+		}
+	}
+	return n
+}
+
+// TestBackupsListaExactamenteLoQueConsidera: el listado imprime justo los
+// miembros con forma exacta de ambas familias y jamás una ruta parecida
+// pero no exacta; un respaldo fijado se anota con "(fijado)".
+func TestBackupsListaExactamenteLoQueConsidera(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	skills := filepath.Join(home, ".claude", "skills")
+	agents := filepath.Join(oc, "agents")
+	mkBackup(t, agents, "backup", "20260101-030405", false)
+	mkBackup(t, agents, "backup", "20260102-030405", true)
+	mkBackup(t, agents, "uninstall", "20260102-030405", false)
+	mkBackup(t, skills, "backup", "20260101-030405", false)
+	// Parecidos pero no exactos: jamás en el listado.
+	parecidos := []string{
+		agents + ".backup-20260102-030405x",
+		agents + ".uninstall-20260102",
+		skills + ".backup-20260101",
+		skills + ".backupx-20260102-030405",
+	}
+	for _, p := range parecidos {
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out, errb bytes.Buffer
+	if code := Run([]string{"backups", "--home", home, "--opencode-dir", oc}, &out, &errb); code != 0 {
+		t.Fatalf("backups: exit %d\nstdout=%s\nstderr=%s", code, out.String(), errb.String())
+	}
+	if errb.String() != "" {
+		t.Fatalf("backups no debía avisar nada: %q", errb.String())
+	}
+	lineas := lineasRespaldo(t, out.String())
+	want := map[string]string{
+		agents + ".backup-20260101-030405":    "Respaldo",
+		agents + ".backup-20260102-030405":    "Respaldo",
+		agents + ".uninstall-20260102-030405": "Reversible",
+		skills + ".backup-20260101-030405":    "Respaldo",
+	}
+	if len(lineas) != len(want) {
+		t.Fatalf("el listado debía imprimir %d rutas exactas, imprimió %d:\n%s", len(want), len(lineas), out.String())
+	}
+	for ruta, etiqueta := range want {
+		if got, ok := lineas[ruta]; !ok || got != etiqueta {
+			t.Fatalf("ruta %s: etiqueta %q (¿presente? %v), se esperaba %q", ruta, got, ok, etiqueta)
+		}
+	}
+	// El fijado va anotado; los parecidos jamás aparecen.
+	if !strings.Contains(out.String(), "agents.backup-20260102-030405 (fijado)") {
+		t.Fatalf("el respaldo fijado debía anotarse:\n%s", out.String())
+	}
+	for _, p := range parecidos {
+		// Ruta completa + fin de línea: una ruta legítima que EXTRENDE al
+		// parecido (agents.uninstall-20260102-030405) no debe confundir
+		// el chequeo; el parecido listado imprimiría su línea propia.
+		if strings.Contains(out.String(), p+"\n") {
+			t.Fatalf("una ruta no exacta no debía listarse: %s\n%s", p, out.String())
+		}
+	}
+}
+
+// TestBackupsPrune: --prune poda con la retención por defecto (5 por
+// destino y familia, siempre los más viejos), --prune=N deja N,
+// --prune=0 elimina todos los no fijados, las rutas eliminadas se
+// informan y lo no exacto jamás se toca.
+func TestBackupsPrune(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	t.Run("sin valor usa la retención por defecto", func(t *testing.T) {
+		home := t.TempDir()
+		oc := filepath.Join(home, ".config", "opencode")
+		agents := filepath.Join(oc, "agents")
+		stamps := []string{"20260101-030405", "20260102-030405", "20260103-030405", "20260104-030405", "20260105-030405", "20260106-030405", "20260107-030405"}
+		for _, s := range stamps {
+			mkBackup(t, agents, "backup", s, false)
+		}
+		xtra := agents + ".backup-20260108" // forma no exacta
+		if err := os.MkdirAll(xtra, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		var out, errb bytes.Buffer
+		if code := Run([]string{"backups", "--prune", "--home", home, "--opencode-dir", oc}, &out, &errb); code != 0 {
+			t.Fatalf("backups --prune: exit %d\n%s\n%s", code, out.String(), errb.String())
+		}
+		if got := strings.Count(out.String(), "Podado: "); got != 2 {
+			t.Fatalf("debían podarse 2, se informaron %d:\n%s", got, out.String())
+		}
+		for _, s := range stamps[:2] {
+			if !strings.Contains(out.String(), "Podado: "+agents+".backup-"+s) {
+				t.Fatalf("falta el aviso de poda del más viejo %s:\n%s", s, out.String())
+			}
+			if _, err := os.Stat(agents + ".backup-" + s); err == nil {
+				t.Fatalf("el respaldo %s debió eliminarse", s)
+			}
+		}
+		for _, s := range stamps[2:] {
+			if _, err := os.Stat(agents + ".backup-" + s); err != nil {
+				t.Fatalf("falta el respaldo más nuevo %s: %v", s, err)
+			}
+		}
+		if _, err := os.Stat(xtra); err != nil {
+			t.Fatal("la poda no debía tocar una ruta no exacta")
+		}
+	})
+	t.Run("--prune=N deja N", func(t *testing.T) {
+		home := t.TempDir()
+		oc := filepath.Join(home, ".config", "opencode")
+		agents := filepath.Join(oc, "agents")
+		for _, s := range []string{"20260101-030405", "20260102-030405", "20260103-030405", "20260104-030405"} {
+			mkBackup(t, agents, "backup", s, false)
+		}
+		var out, errb bytes.Buffer
+		if code := Run([]string{"backups", "--prune=1", "--home", home, "--opencode-dir", oc}, &out, &errb); code != 0 {
+			t.Fatalf("backups --prune=1: exit %d\n%s\n%s", code, out.String(), errb.String())
+		}
+		if got := strings.Count(out.String(), "Podado: "); got != 3 {
+			t.Fatalf("debían podarse 3, se informaron %d:\n%s", got, out.String())
+		}
+		if _, err := os.Stat(agents + ".backup-20260104-030405"); err != nil {
+			t.Fatalf("debía quedar el más nuevo: %v", err)
+		}
+		if n := contarFamilia(agents, "backup"); n != 1 {
+			t.Fatalf("quedaron %d, se esperaba 1", n)
+		}
+	})
+	t.Run("--prune=0 respeta lo fijado", func(t *testing.T) {
+		home := t.TempDir()
+		oc := filepath.Join(home, ".config", "opencode")
+		agents := filepath.Join(oc, "agents")
+		for _, s := range []string{"20260101-030405", "20260102-030405", "20260103-030405"} {
+			mkBackup(t, agents, "backup", s, false)
+		}
+		mkBackup(t, agents, "backup", "20260104-030405", true)
+		var out, errb bytes.Buffer
+		if code := Run([]string{"backups", "--prune=0", "--home", home, "--opencode-dir", oc}, &out, &errb); code != 0 {
+			t.Fatalf("backups --prune=0: exit %d\n%s\n%s", code, out.String(), errb.String())
+		}
+		if _, err := os.Stat(agents + ".backup-20260104-030405"); err != nil {
+			t.Fatalf("el fijado jamás se elimina: %v", err)
+		}
+		if n := contarFamilia(agents, "backup"); n != 1 {
+			t.Fatalf("quedaron %d, se esperaba solo el fijado", n)
+		}
+	})
+}
+
+// TestUsageDocumentsBackups: la ayuda documenta el comando y su poda.
+func TestUsageDocumentsBackups(t *testing.T) {
+	if !strings.Contains(usage, "perfeckcode backups") {
+		t.Fatal("la ayuda debe documentar el comando backups")
+	}
+	if !strings.Contains(usage, "--prune") {
+		t.Fatal("la ayuda debe documentar la poda de backups")
 	}
 }

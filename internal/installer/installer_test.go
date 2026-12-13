@@ -2,8 +2,11 @@ package installer_test
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -620,6 +623,323 @@ func TestSettingsVaPorElDespachador(t *testing.T) {
 	}
 	if total != 6 {
 		t.Fatalf("se esperaban 6 hooks cableados vía despachador, hay %d", total)
+	}
+}
+
+// ===== T9: retención de respaldos =====
+
+// marcaRespaldos valida la marca de respaldo AAAAMMDD-HHMMSS[-N]: espejo
+// del criterio interno (los tests externos no ven lo no exportado).
+var marcaRespaldos = regexp.MustCompile(`^\d{8}-\d{6}(-\d+)?$`)
+
+// cuentaFamilia cuenta, junto a dest, los miembros con la forma exacta
+// <base>.<familia>-<marca>[-N].
+func cuentaFamilia(t *testing.T, dest, familia string) int {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Dir(dest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix := filepath.Base(dest) + "." + familia + "-"
+	n := 0
+	for _, e := range entries {
+		if rest, ok := strings.CutPrefix(e.Name(), prefix); ok && marcaRespaldos.MatchString(rest) {
+			n++
+		}
+	}
+	return n
+}
+
+// fijar escribe un manifiesto con "pinned": true en el respaldo indicado.
+func fijar(t *testing.T, member, stamp string, dentro bool) {
+	t.Helper()
+	ruta := member + ".manifest.json"
+	if dentro {
+		ruta = filepath.Join(member, "manifest.json")
+	}
+	marca := stamp // AAAAMMDD-HHMMSS
+	fecha := marca[0:4] + "-" + marca[4:6] + "-" + marca[6:8]
+	hora := marca[9:11] + ":" + marca[11:13] + ":" + marca[13:15]
+	manifiesto := `{"source":"install","created_at":"` + fecha + `T` + hora + `Z","pinned":true}`
+	if err := os.WriteFile(ruta, []byte(manifiesto), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestPruneRetieneLosMasNuevos: la poda conserva a lo sumo el conteo
+// pedido, elimina siempre los más viejos, nunca toca un respaldo fijado
+// (manifest con "pinned": true) ni rutas de forma parecida pero no
+// exacta, ni la familia uninstall cuando se poda la de install.
+func TestPruneRetieneLosMasNuevos(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	dest := filepath.Join(home, "agents")
+	mk := func(name string) string {
+		t.Helper()
+		p := filepath.Join(home, name)
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	viejo := mk("agents.backup-20260101-030405")
+	fijar(t, viejo, "20260101-030405", true)
+	for _, s := range []string{"20260102-030405", "20260103-030405", "20260104-030405", "20260105-030405"} {
+		mk("agents.backup-" + s)
+	}
+	// Forma parecida pero no exacta: jamás se tocan.
+	extranos := []string{
+		"agents.backup-20260102-030405x",   // marca con cola
+		"agents.backup-20260102",           // marca incompleta
+		"agents.backupx-20260102-030405",   // otra familia
+		"otro.backup-20260102-030405",      // otra base
+		"agents.uninstall-20260106-030405", // familia uninstall: aislada
+	}
+	for _, f := range extranos {
+		mk(f)
+	}
+	removed, avisos, err := installer.Prune(dest, installer.BackupSourceInstall, 2)
+	if err != nil {
+		t.Fatalf("poda: %v", err)
+	}
+	if len(avisos) != 0 {
+		t.Fatalf("poda limpia con avisos: %v", avisos)
+	}
+	wantRemoved := []string{
+		filepath.Join(home, "agents.backup-20260102-030405"),
+		filepath.Join(home, "agents.backup-20260103-030405"),
+	}
+	if len(removed) != len(wantRemoved) {
+		t.Fatalf("eliminados = %v, se esperaban %v", removed, wantRemoved)
+	}
+	for i, p := range wantRemoved {
+		if removed[i] != p {
+			t.Fatalf("eliminados[%d] = %s, se esperaba %s", i, removed[i], p)
+		}
+	}
+	// Quedan los dos más nuevos, el fijado y todos los extranjeros.
+	quedan := append([]string{"agents.backup-20260101-030405", "agents.backup-20260104-030405", "agents.backup-20260105-030405"}, extranos...)
+	for _, keep := range quedan {
+		if _, err := os.Stat(filepath.Join(home, keep)); err != nil {
+			t.Fatalf("la poda no debió tocar %s: %v", keep, err)
+		}
+	}
+	for _, gone := range wantRemoved {
+		if _, err := os.Stat(gone); err == nil {
+			t.Fatalf("la poda debió eliminar %s", gone)
+		}
+	}
+}
+
+// TestPruneKeepCeroYArchivos: con keep=0 se eliminan todos los respaldos
+// sin fijar; un respaldo-archivo fijado vía sidecar sobrevive y el
+// sidecar de un respaldo-archivo eliminado muere con él.
+func TestPruneKeepCeroYArchivos(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	dest := filepath.Join(home, "opencode.jsonc")
+	escribir := func(nombre, contenido string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(home, nombre), []byte(contenido), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	escribir("opencode.jsonc.backup-20260101-030405", "viejo")
+	escribir("opencode.jsonc.backup-20260101-030405.manifest.json", `{"source":"install","created_at":"2026-01-01T03:04:05Z"}`)
+	escribir("opencode.jsonc.backup-20260102-030405", "fijado")
+	escribir("opencode.jsonc.backup-20260102-030405.manifest.json", `{"source":"install","created_at":"2026-01-02T03:04:05Z","pinned":true}`)
+	escribir("opencode.jsonc.backup-20260103-030405", "nuevo")
+	removed, avisos, err := installer.Prune(dest, installer.BackupSourceInstall, 0)
+	if err != nil {
+		t.Fatalf("poda: %v", err)
+	}
+	if len(avisos) != 0 {
+		t.Fatalf("poda limpia con avisos: %v", avisos)
+	}
+	want := []string{
+		filepath.Join(home, "opencode.jsonc.backup-20260101-030405"),
+		filepath.Join(home, "opencode.jsonc.backup-20260103-030405"),
+	}
+	if len(removed) != len(want) || removed[0] != want[0] || removed[1] != want[1] {
+		t.Fatalf("eliminados = %v, se esperaban %v", removed, want)
+	}
+	if _, err := os.Stat(filepath.Join(home, "opencode.jsonc.backup-20260102-030405")); err != nil {
+		t.Fatalf("el respaldo fijado debió sobrevivir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "opencode.jsonc.backup-20260102-030405.manifest.json")); err != nil {
+		t.Fatalf("el sidecar del fijado debió sobrevivir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "opencode.jsonc.backup-20260101-030405.manifest.json")); err == nil {
+		t.Fatal("el sidecar del respaldo eliminado debió morir con él")
+	}
+	// keep negativo: sin poda.
+	removed2, _, err := installer.Prune(dest, installer.BackupSourceInstall, -1)
+	if err != nil || len(removed2) != 0 {
+		t.Fatalf("keep negativo debió ser no-op: %v %v", removed2, err)
+	}
+}
+
+// TestInstallRetieneCambiosSucesivos: N installs con un destino que
+// cambia cada vez dejan a lo sumo el conteo de retención junto al
+// destino; queda el más nuevo, se elimina el más viejo y un dir con
+// nombre parecido pero no exacto jamás se toca.
+func TestInstallRetieneCambiosSucesivos(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	agents := filepath.Join(oc, "agents")
+	manual := filepath.Join(oc, "agents.backup-manual") // forma no exacta
+	if err := os.MkdirAll(manual, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	now0 := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	opts := installer.Options{Home: home, OpenCodeDir: oc, RetentionCount: 2,
+		Now: now0, PythonProbe: probeFija("python3")}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	extra := filepath.Join(agents, "extra.md")
+	for i := 1; i <= 4; i++ {
+		opts.Now = now0.Add(time.Duration(i) * time.Hour)
+		if err := os.WriteFile(extra, []byte(fmt.Sprintf("cambio %d", i)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+			t.Fatalf("install %d: %v", i, err)
+		}
+	}
+	stamp := func(i int) string { return now0.Add(time.Duration(i) * time.Hour).Format("20060102-150405") }
+	if n := cuentaFamilia(t, agents, "backup"); n != 2 {
+		t.Fatalf("quedaron %d respaldos de agents, se esperaban 2", n)
+	}
+	for _, i := range []int{1, 2} {
+		if _, err := os.Stat(agents + ".backup-" + stamp(i)); err == nil {
+			t.Fatalf("el respaldo %d debió podarse", i)
+		}
+	}
+	for _, i := range []int{3, 4} {
+		if _, err := os.Stat(agents + ".backup-" + stamp(i)); err != nil {
+			t.Fatalf("falta el respaldo más nuevo %d: %v", i, err)
+		}
+	}
+	if _, err := os.Stat(manual); err != nil {
+		t.Fatalf("la poda no debió tocar %s: %v", manual, err)
+	}
+	// El install siguió exitoso: el destino quedó con el contenido embebido.
+	if _, err := os.Stat(extra); !os.IsNotExist(err) {
+		t.Fatal("el destino debió quedar con el contenido embebido")
+	}
+}
+
+// TestInstallDedupNoDuplicaArboles: si el contenido a respaldar es
+// idéntico al del respaldo más reciente de la misma familia, no se crea
+// otro árbol (diseño de gentle-ai): el más reciente ya lo preserva.
+func TestInstallDedupNoDuplicaArboles(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	agents := filepath.Join(oc, "agents")
+	now0 := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
+	opts := installer.Options{Home: home, OpenCodeDir: oc,
+		Now: now0, PythonProbe: probeFija("python3")}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	extra := filepath.Join(agents, "extra.md")
+	M := []byte("contenido duplicable")
+	if err := os.WriteFile(extra, M, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opts.Now = now0.Add(time.Hour)
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	if n := cuentaFamilia(t, agents, "backup"); n != 1 {
+		t.Fatalf("tras el cambio debió haber 1 respaldo, hay %d", n)
+	}
+	// Reinstalar sin cambios: destino idéntico al embed, ni respaldo.
+	opts.Now = now0.Add(2 * time.Hour)
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	// Volver al MISMO contenido que el respaldo más reciente: la dedup
+	// evita crear otro árbol idéntico.
+	if err := os.WriteFile(extra, M, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opts.Now = now0.Add(3 * time.Hour)
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	if n := cuentaFamilia(t, agents, "backup"); n != 1 {
+		t.Fatalf("la dedup debía evitar el segundo árbol idéntico, hay %d", n)
+	}
+	if _, err := os.Stat(extra); !os.IsNotExist(err) {
+		t.Fatal("el install debió reescribir el destino con el contenido embebido")
+	}
+}
+
+// TestInstallAvisoPodaFallida: un fallo de poda (RemoveAll inyectado que
+// falla para un respaldo) es un aviso: la poda sigue con los demás
+// respaldos y el install exita igual.
+func TestInstallAvisoPodaFallida(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "")
+	home := t.TempDir()
+	oc := filepath.Join(home, ".config", "opencode")
+	agents := filepath.Join(oc, "agents")
+	stamps := []string{"20260101-030405", "20260102-030405", "20260103-030405", "20260104-030405"}
+	for _, s := range stamps {
+		if err := os.MkdirAll(agents+".backup-"+s, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	viejo := agents + ".backup-" + stamps[0]
+	fallo := errors.New("fallo simulado de eliminación")
+	var avisos []string
+	opts := installer.Options{Home: home, OpenCodeDir: oc, RetentionCount: 2,
+		Now: time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC), PythonProbe: probeFija("python3"),
+		Warn: func(m string) { avisos = append(avisos, m) },
+		RemoveAll: func(p string) error {
+			if filepath.Clean(p) == filepath.Clean(viejo) {
+				return fallo
+			}
+			return os.RemoveAll(p)
+		}}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	backups, _, err := installer.Install(assets.FS, plan, opts)
+	if err != nil {
+		t.Fatalf("un fallo de poda no debía invalidar el install: %v", err)
+	}
+	if len(backups) != 0 {
+		t.Fatalf("install fresco sin respaldos: %v", backups)
+	}
+	if len(avisos) != 1 || !strings.Contains(avisos[0], viejo) || !strings.Contains(avisos[0], fallo.Error()) {
+		t.Fatalf("se esperaba un aviso por %s, hubo: %v", viejo, avisos)
+	}
+	// El fallo no abortó la poda: el segundo más viejo se eliminó igual y
+	// solo quedan el fallado y los dos más nuevos (keep 2).
+	if _, err := os.Stat(viejo); err != nil {
+		t.Fatalf("el respaldo que no se pudo eliminar debía seguir: %v", err)
+	}
+	if _, err := os.Stat(agents + ".backup-" + stamps[1]); err == nil {
+		t.Fatal("la poda debía continuar con el segundo más viejo tras el fallo")
+	}
+	if _, err := os.Stat(agents + ".backup-" + stamps[2]); err != nil {
+		t.Fatal("falta el respaldo 3")
+	}
+	if _, err := os.Stat(agents + ".backup-" + stamps[3]); err != nil {
+		t.Fatal("falta el respaldo 4")
 	}
 }
 
