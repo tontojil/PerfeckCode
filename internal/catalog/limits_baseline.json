@@ -12,10 +12,6 @@
       "frozen_bytes": 9239
     },
     {
-      "path": "skills/api-claude/SKILL.md",
-      "frozen_bytes": 88197
-    },
-    {
       "path": "skills/avoid-ai-writing/SKILL.md",
       "frozen_bytes": 33205
     },
@@ -50,10 +46,6 @@
     {
       "path": "skills/desarrollador-unity/SKILL.md",
       "frozen_bytes": 9574
-    },
-    {
-      "path": "skills/diagram-design/SKILL.md",
-      "frozen_bytes": 34687
     },
     {
       "path": "skills/diseno-api/SKILL.md",
@@ -122,10 +114,6 @@
     {
       "path": "skills/inacap/SKILL.md",
       "frozen_bytes": 23270
-    },
-    {
-      "path": "skills/informe-abpro/SKILL.md",
-      "frozen_bytes": 55065
     },
     {
       "path": "skills/informe-maestro/SKILL.md",
@@ -231,7 +219,7 @@
   "skill_dirs": [
     {
       "path": "skills/api-claude",
-      "frozen_bytes": 1176799
+      "frozen_bytes": 1180227
     },
     {
       "path": "skills/compliance-cl",
