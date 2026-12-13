@@ -4,7 +4,7 @@ Catalogo central de skills para Claude Code. Las skills se auto-descubren desde
 `~/.claude/skills/` (cada una con su `SKILL.md`). Esta tabla es la referencia rapida:
 escanea triggers ANTES de codear y aplica la skill que calce.
 
-- **Total skills:** 130 (106 base + 24 contrib)
+- **Total skills:** 131 (107 base + 24 contrib)
 - **Fuente:** `~/.claude/skills/` (base en raiz, nuevas en `skills/contrib/`)
 - **Invocacion:** Claude carga la skill por su `name` del frontmatter cuando el contexto calza.
 - **Ultima sync:** 2026-12-13
@@ -17,6 +17,7 @@ escanea triggers ANTES de codear y aplica la skill que calce.
 |---|---|
 | `diseno-api` | Disenar APIs RESTful: status codes, paginacion, versionado, HATEOAS. |
 | `revision-codigo` | Revisar correctness/seguridad/perf/mantenibilidad antes de merge. |
+| `minimalismo` | Elegir el cambio mas pequeno que resuelve la tarea: escalera antes de escribir codigo y lo que el minimalismo jamas recorta. |
 | `simplify-codebase` | Reducir entropia con autoridad explicita: Survey vs Change, mapa de contratos y lista de preservacion antes de cortar codigo muerto o duplicado. |
 | `recibir-revision` | Recibir comentarios de revisión: verificar antes de implementar, objetar con evidencia, aplicar de uno en uno con test. |
 | `revision-seguridad` | OWASP Top 10, secrets, injection, auth bypass sobre diffs/PRs. |

@@ -179,6 +179,6 @@ var Expected = ExpectedCounts{
 	AgentsV1: 34, AgentsV2: 34, AgentsClaude: 34,
 	AgentsCodex: 34, AgentsAntigravity: 34,
 	CommandsV1: 6, CommandsV2: 6, CommandsClaude: 4,
-	SkillsBase: 106, SkillsContrib: 24,
-	Hooks: 6, Templates: 11, RulesCommon: 5, RulesAntigravity: 2,
+	SkillsBase: 107, SkillsContrib: 24,
+	Hooks: 6, Templates: 11, RulesCommon: 6, RulesAntigravity: 2,
 }
