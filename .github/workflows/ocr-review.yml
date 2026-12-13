@@ -21,7 +21,7 @@ name: OpenCodeReview PR Review
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   issue_comment:
     types: [created]
 
@@ -42,11 +42,13 @@ concurrency:
       (
         (
           github.event_name == 'pull_request'
+          && !github.event.pull_request.draft
           && github.event.pull_request.head.repo.full_name == github.repository
         )
         || (
           github.event_name == 'issue_comment'
           && github.event.issue.pull_request
+          && github.event.issue.state == 'open'
           && github.event.comment.user.type != 'Bot'
           && (
             github.event.comment.author_association == 'MEMBER'
@@ -71,11 +73,13 @@ jobs:
     if: |
       (
         github.event_name == 'pull_request'
+        && !github.event.pull_request.draft
         && github.event.pull_request.head.repo.full_name == github.repository
       )
       || (
         github.event_name == 'issue_comment'
         && github.event.issue.pull_request
+        && github.event.issue.state == 'open'
         && github.event.comment.user.type != 'Bot'
         && (
           github.event.comment.author_association == 'MEMBER'
@@ -149,6 +153,24 @@ jobs:
           effort: 'low'
           max_tokens_budget: '500000'
           language: 'Spanish'
+          # Un único comentario resumen que se actualiza en su lugar, en vez de
+          # uno nuevo en cada push.
+          sticky_summary: 'true'
+          # Ahorro real de tokens: guarda el head revisado en ese resumen y la
+          # siguiente pasada revisa solo <checkpoint>..<head nuevo> en lugar de
+          # todo el PR desde el merge-base. Es fail-closed: ante cualquier duda
+          # (configuración distinta, base movida, marcador ilegible) revisa el
+          # rango completo. Requiere sticky_summary.
+          checkpoint_range: 'true'
+          # Evita repetir comentarios en línea que ya existen del bot en el mismo
+          # rango de líneas. Es deduplicación de comentarios, NO del alcance de la
+          # revisión: eso lo hace checkpoint_range.
+          incremental: 'true'
+          # Los hallazgos medium y low van al resumen en lugar de ensuciar el
+          # diff; high y critical siguen en línea. No descarta nada: el motor es
+          # fail-open y todo hallazgo aparece igualmente. Para verlos en línea,
+          # cámbialo a 'low'.
+          route_severity_below: 'medium'
           # Fijar la versión del CLI evita que una release nueva cambie el
           # comportamiento de las revisiones sin pasar por un PR.
           ocr_version: '1.14.12'
