@@ -5,6 +5,9 @@
 *.sh text eol=lf
 *.ps1 text eol=crlf
 
+# Políglota bash/cmd: el ending LF es load-bearing porque lo ejecutan /bin/sh y cmd.exe
+*.cmd text eol=lf
+
 # Binarios de documentos y medios
 *.png binary
 *.jpg binary
