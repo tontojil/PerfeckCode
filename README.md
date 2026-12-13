@@ -14,6 +14,7 @@ Configuracion para opencode y Claude Code: agentes especialistas, skills por tar
   - [macOS / Linux (Bash)](#macos--linux-bash)
   - [Después de instalar](#después-de-instalar)
   - [Solución de problemas](#solución-de-problemas)
+- [Instalar y actualizar](#instalar-y-actualizar)
 - [Servidores MCP: encendido bajo demanda](#servidores-mcp-encendido-bajo-demanda)
 - [Revisión de código reforzada con OCR](#revisión-de-código-reforzada-con-ocr)
 - [Estructura del repositorio](#estructura-del-repositorio)
@@ -33,7 +34,7 @@ PerfeckCode se distribuye como un binario Go (`perfeckcode`), organizado como ge
 
 Los asistentes de IA olvidan decisiones entre sesiones, no siguen las convenciones del proyecto y obligan a repetir contexto. PerfeckCode aporta tres elementos:
 
-- Memoria de trabajo: 106 skills base (130 con las 24 contrib) con criterios por area (backend, frontend, movil, documentos, datos, marco legal/tributario Chile, DevOps, testing, seguridad, anti-IA, delegación Gemini, evaluación de valor y ejecución con subagentes).
+- Memoria de trabajo: 107 skills base (131 con las 24 contrib) con criterios por area (backend, frontend, movil, documentos, datos, marco legal/tributario Chile, DevOps, testing, seguridad, anti-IA, delegación Gemini, evaluación de valor y ejecución con subagentes).
 - Oficios definidos: 34 agentes por perfil de opencode en `internal/assets/opencode/v1/agents` y `internal/assets/opencode/v2/agents` (33 especialistas con @ mas el primario), y 34 agentes en Claude Code (`internal/assets/claude/agents`), cada uno con ambito y formato de salida propios.
 - Disciplina: verificar con comandos recien ejecutados antes de decir "listo", commits atómicos con Conventional Commits y prohibicion de secretos en el codigo.
 
@@ -85,7 +86,7 @@ El detalle del flujo (capturar, reproducir, aislar, probar, corregir) esta defin
 | 34 agentes en Claude Code | Mismos 34 especialistas en `internal/assets/claude/agents/` |
 | Codex | `~/.codex/AGENTS.md` global + 34 agentes custom TOML en `~/.codex/agents/` (generados desde los agentes fuente por `codex/tools/gen-agents.mjs`) + skills en `~/.codex/skills/` + `config.toml` MCP solo si no existe |
 | Antigravity (agy) | Root compartido de Antigravity (por defecto `~/.gemini/config/`; el instalador lo resuelve con `--antigravity-dir`, `$ANTIGRAVITY_CONFIG_DIR` o el directorio legado `~/.gemini/antigravity-cli` si ya existe): 2 rules always-on (`perfeckcode-core`, `perfeckcode-delegacion`), 34 agentes MD en `agents/`, skills en `skills/` y `mcp_config.json` solo si no existe |
-| 106 skills base (+ 24 contrib = 130) | Backend, frontend, React/Next.js, Postgres, Zod, movil, documentos universitarios/DOCX, dataviz, normativa Chile, DevOps, testing, seguridad, anti-IA, delegación Gemini (`delega-gemini`), evaluación de valor (`test-value`), simplificación de código (`simplify-codebase`) y ejecución con subagentes (`desarrollo-con-subagentes`) |
+| 107 skills base (+ 24 contrib = 131) | Backend, frontend, React/Next.js, Postgres, Zod, movil, documentos universitarios/DOCX, dataviz, normativa Chile, DevOps, testing, seguridad, anti-IA, delegación Gemini (`delega-gemini`), evaluación de valor (`test-value`), simplificación de código (`simplify-codebase`) y ejecución con subagentes (`desarrollo-con-subagentes`) |
 | Comandos en opencode | 6 comandos por perfil (`internal/assets/opencode/v1/commands`, `internal/assets/opencode/v2/commands`): `/verify`, `/ralph` y los 4 de equipo (`/equipo-programacion`, `/equipo-informes`, `/equipo-negocios`, `/equipo-sistemas`) |
 | Servidores MCP | 5 definidos en `opencode.jsonc` con encendido bajo demanda: `context7` siempre activo; `fetch`, `playwright` y `go-docs` apagados; `packet-tracer` solo para agentes de infraestructura. Ver [Servidores MCP](#servidores-mcp-encendido-bajo-demanda) |
 | Revisión de código (OCR) | Open Code Review (`ocr`) como primera pasada rápida sobre diffs; complementa a `@revisor-codigo` en V1 (opencode actual) y al `subagent revisor-codigo` en V2 (OpenCode 2.0). Reglas del proyecto en `.opencodereview/rule.json` |
@@ -127,6 +128,7 @@ Con el binario ya compilado (desde Releases o `go build -o perfeckcode ./cmd/per
 
 ```bash
 perfeckcode install --version v1   # o --version v2; --antigravity-dir DIR cambia el destino de Antigravity
+perfeckcode install --merge-hooks  # añade los 6 hooks a un settings.json YA existente (opt-in; nunca lo sobrescribe)
 perfeckcode doctor --installed     # verifica lo embebido, lo instalado y el wiring de hooks
 perfeckcode uninstall              # reversible a .uninstall-<fecha>; --delete borra
 ```
@@ -162,6 +164,20 @@ Para V2 (OpenCode 2.0): `./install.sh --v2`.
 - **`doctor` avisa que falta el intérprete de Python**: los hooks que lo necesitan quedaron fuera del settings generado por diseño (el install no aborta). Instale Python 3 y siga la remediación que indica `doctor`; su `settings.json` existente nunca se sobrescribe.
 - **`fetch`, `playwright` o `go-docs` no aparecen**: estan apagados por diseno (encendido bajo demanda). Cambie `enabled` a `true` en `~/.config/opencode/opencode.jsonc` y reinicie. Ver [Servidores MCP](#servidores-mcp-encendido-bajo-demanda).
 - **Packet Tracer no esta en el agente primario**: es intencional, para no gastar contexto en sesiones normales. Pida la topologia via `@ingeniero-linux` o `@ingeniero-windows`; ellos si cargan esas herramientas.
+
+## Instalar y actualizar
+
+| Necesita | Vía | Documento |
+|---|---|---|
+| Instalar el binario `perfeckcode` desde un release | `curl` en macOS/Linux, PowerShell en Windows o la plantilla Homebrew; `--from-source` si prefiere compilar | [docs/instalacion.md](docs/instalacion.md) |
+| Actualizar un binario ya instalado | `perfeckcode upgrade` (descarga, verifica SHA-256 y reemplaza en forma atómica) | [docs/actualizacion.md](docs/actualizacion.md) |
+| Qué se integró de Ponytail, EGM y Caveman (y qué se rechazó, y por qué) | Evaluación honesta de herramientas de terceros | [docs/evaluacion-herramientas.md](docs/evaluacion-herramientas.md) |
+
+Los artefactos de release se verifican por suma SHA-256 contra `checksums.txt`; **no están firmados criptográficamente**. Hoy **no hay ningún release publicado** (aún no existe un tag `v*`): hasta el primero, la vía de descarga está ejercitada solo por las pruebas dry-run de `scripts/test-installers.sh`, y para instalar use la sección [Instalación](#instalación) de arriba (clone + `install.ps1`/`install.sh`, o `go build` + `perfeckcode install`).
+
+`perfeckcode upgrade` también depende de un release publicado: sin releases en GitHub no hay nada que descargar.
+
+La plantilla de la fórmula Homebrew vive en `packaging/homebrew/perfeckcode.rb`, pero no hay tap publicado: `brew install` todavía no funciona.
 
 ## Servidores MCP: encendido bajo demanda
 
@@ -206,7 +222,7 @@ PerfeckCode/
 │   │   ├── antigravity/    # rules/ always-on (2), agents/*.md (34, generados), mcp_config.json
 │   │   ├── opencode/v1/    # V1 = opencode actual (primario tonto-jil): 34 agentes, 6 comandos, AGENTS.md, opencode.jsonc
 │   │   ├── opencode/v2/    # V2 = OpenCode 2.0 (primario perfeck): cli.json, temas, plugins; tests/ de bun NO embebidos
-│   │   ├── skills/         # 106 skills base con SKILL.md (+ 24 en contrib/)
+│   │   ├── skills/         # 107 skills base con SKILL.md (+ 24 en contrib/)
 │   │   ├── skill-registry.md
 │   │   └── settings.template.json
 │   ├── catalog/            # mapeo declarativo fuente -> destino + ExpectedCounts
@@ -229,7 +245,7 @@ PerfeckCode/
 
 Ramas: `main` es producción final y punto de restauración; `develop` es desarrollo. Toda PR de feature va a `develop`; a `main` solo llega el merge de release `develop` -> `main` (ver `docs/FLUJO-TRABAJO.md` y `CONTRIBUTING.md`).
 
-Conteos verificados contra `contracts/manifest.json`: 34 agentes por perfil (V1, V2, Claude, Codex, Antigravity); 106 skills base (+ 24 contrib); 6 comandos opencode por perfil, 4 en Claude; 5 reglas en `claude/rules/common`; 2 rules de Antigravity; 6 hooks; 11 plantillas. Los 6 hooks quedan cableados por el settings generado (`internal/assets/settings.template.json`), con degradación de los que necesitan Python si el intérprete no está. Agentes Codex/Antigravity se regeneran con `node internal/assets/codex/tools/gen-agents.mjs` tras editar un agente fuente (doctor valida formato TOML y frontmatter en CI).
+Conteos verificados contra `contracts/manifest.json`: 34 agentes por perfil (V1, V2, Claude, Codex, Antigravity); 107 skills base (+ 24 contrib); 6 comandos opencode por perfil, 4 en Claude; 5 reglas en `claude/rules/common`; 2 rules de Antigravity; 6 hooks; 11 plantillas. Los 6 hooks quedan cableados por el settings generado (`internal/assets/settings.template.json`), con degradación de los que necesitan Python si el intérprete no está. Agentes Codex/Antigravity se regeneran con `node internal/assets/codex/tools/gen-agents.mjs` tras editar un agente fuente (doctor valida formato TOML y frontmatter en CI).
 
 ## Seguridad
 
@@ -251,7 +267,7 @@ No. Ambos instaladores respaldan cada carpeta existente como `.backup-<fecha>` y
 
 **2. ¿Funciona igual en opencode y en Claude Code?**
 
-Si, con la misma base. opencode usa 34 archivos (33 especialistas + primario: `tonto jil` en V1 y `perfeck` en V2, ambos agente primario con acceso total a herramientas y tono en espanol neutro) y 6 comandos; Claude Code usa 34 agentes y 4 comandos, con el output-style `tonto-jil` que ajusta solo el tono (espanol neutro), no el comportamiento. Las 106 skills base (mas 24 contrib) y las reglas son compartidas.
+Si, con la misma base. opencode usa 34 archivos (33 especialistas + primario: `tonto jil` en V1 y `perfeck` en V2, ambos agente primario con acceso total a herramientas y tono en espanol neutro) y 6 comandos; Claude Code usa 34 agentes y 4 comandos, con el output-style `tonto-jil` que ajusta solo el tono (espanol neutro), no el comportamiento. Las 107 skills base (mas 24 contrib) y las reglas son compartidas.
 
 **3. ¿Por que `@depurador` no responde despues de instalar?**
 

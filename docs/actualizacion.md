@@ -4,6 +4,11 @@ El binario `perfeckcode` se actualiza a sí mismo con el comando `upgrade`,
 en Windows, Linux y macOS. Es la ruta "de un clic": no hace falta volver a
 clonar el repositorio ni recompilar.
 
+> **Estado del release (honesto):** `upgrade` necesita releases publicados en
+> GitHub; hoy no hay ninguno (ningún tag `v*`), así que hasta el primer release
+> la única vía es compilar e instalar desde el repositorio con los scripts
+> `install.sh` / `install.ps1`.
+
 ## Cómo funciona
 
 ```bash

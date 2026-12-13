@@ -5,6 +5,15 @@ Instalación de un clic del binario `perfeckcode` desde los releases publicados 
 (published por `.github/workflows/release.yml` en cada tag `v*`). **No requiere Go**:
 el binario ya viene compilado para su sistema operativo y arquitectura.
 
+> **Estado del release (honesto):** todavía no hay ningún release publicado
+> (ningún tag `v*`). Hasta el primero, la vía de descarga no tiene artefactos
+> reales y solo está ejercitada por las pruebas dry-run de
+> `scripts/test-installers.sh`; para instalar, use `--from-source` o compile el
+> binario con Go. Los artefactos de release se verifican por SHA-256 contra
+> `checksums.txt`; **no están firmados criptográficamente** (la verificación
+> protege contra descargas corruptas, no contra un compromiso del canal de
+> publicación).
+
 ## Qué verifica y qué instala cada vía
 
 | | macOS / Linux (`install.sh`) | Windows (`install.ps1`) |
@@ -53,9 +62,11 @@ siguen aceptándose con un aviso).
 
 ## 3. Homebrew (pendiente)
 
-> **Placeholder:** esta sección la completará otra unidad de trabajo cuando exista
-> la fórmula (`brew install <tap>/perfeckcode`). Hoy no hay fórmula publicada;
-> use las vías 1 o 2, o la instalación manual desde Releases.
+> **Sin fórmula publicada.** La plantilla de la fórmula vive en
+> `packaging/homebrew/perfeckcode.rb` (procedimiento de relleno y de tap en su
+> `packaging/homebrew/README.md`), pero no existe todavía un tap publicado:
+> `brew install <tap>/perfeckcode` no funciona hoy. Use las vías 1 o 2, o la
+> instalación manual desde Releases.
 
 ## Dry-run
 
@@ -69,6 +80,15 @@ El binario instalado ejecuta `perfeckcode install --version v1|v2`, que copia
 skills/agentes/hooks/configuraciones a los cuatro clientes con respaldo
 `.backup-<fecha>` antes de cada reemplazo y **nunca sobrescribe `settings.json`**
 (ese archivo solo se crea si no existe). Vea `docs/quickstart.md` para los perfiles.
+
+### Si su `settings.json` ya existe: `--merge-hooks`
+
+`settings.json` es create-only: en una máquina usada, `perfeckcode install` lo
+deja intacto con un aviso de una línea. Para añadir los 6 hooks de PerfeckCode sin
+tocar nada más, ejecute de nuevo el install con `--merge-hooks`: fusión opt-in,
+con respaldo previo del archivo y añadiendo solo las entradas que falten.
+Detalle completo en la sección «Cablear los hooks en un settings.json existente»
+de `docs/quickstart.md`.
 
 ## Desinstalar
 
