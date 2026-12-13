@@ -1,9 +1,9 @@
 # OpenCode input safety guard
 
-`opencode-v2/plugins/guard.js` is the single native OpenCode V2 input guard. It
+`internal/assets/opencode/v2/plugins/guard.js` is the single native OpenCode V2 input guard. It
 registers the plugin id `perfeck-guard`, exactly one
 `ctx.tool.hook("execute.before")` callback, and delegates pure checks to
-`opencode-v2/plugins/perfeckcode/safety.ts`.
+`internal/assets/opencode/v2/plugins/perfeckcode/safety.ts`.
 
 ## Verified native input shapes
 
@@ -106,7 +106,7 @@ sandbox:
 Run only the guard and helper tests:
 
 ```sh
-bun test opencode-v2/tests/guard.test.ts opencode-v2/tests/safety.test.ts
+bun test internal/assets/opencode/v2/tests/guard.test.ts internal/assets/opencode/v2/tests/safety.test.ts
 ```
 
 The tests use real filesystem fixtures outside the repository workspace and

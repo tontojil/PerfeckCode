@@ -1,0 +1,133 @@
+// Paquete catalog: catálogo declarativo de componentes instalables.
+//
+// Cada componente mapea una ruta dentro del embed.FS (assets) a una ruta
+// destino bajo el home del usuario. Es la única lista que instalador,
+// doctor y uninstall comparten: si un componente no está aquí, no se
+// instala ni se desinstala.
+package catalog
+
+import "fmt"
+
+// Kind describe cómo se trata un componente al instalarlo.
+type Kind string
+
+const (
+	KindDir      Kind = "dir"      // directorio completo
+	KindFile     Kind = "file"     // archivo único, siempre con respaldo
+	KindSettings Kind = "settings" // solo se crea si el destino no existe
+)
+
+// Componente es una unidad instalable.
+type Component struct {
+	Name     string
+	Source   string   // ruta en el embed.FS (con / como separador)
+	Target   string   // ruta destino relativa al home, o a OpenCodeDir si OpenCode es true
+	Kind     Kind     //
+	Versions []string // "v1", "v2" o "all"
+	OpenCode bool     // true: Target se resuelve bajo el dir de configuración de opencode
+}
+
+// opencodeComponents lista los perfiles V1 y V2. V2 suma cli.json,
+// package.json, themes/ y plugins/ sobre la misma base.
+func opencodeComponents() []Component {
+	base := func(version, prefix string) []Component {
+		return []Component{
+			{Name: "opencode-" + version + "-agents", Source: prefix + "/agents", Target: "agents", Kind: KindDir, Versions: []string{version}, OpenCode: true},
+			{Name: "opencode-" + version + "-commands", Source: prefix + "/commands", Target: "commands", Kind: KindDir, Versions: []string{version}, OpenCode: true},
+			{Name: "opencode-" + version + "-agents-md", Source: prefix + "/AGENTS.md", Target: "AGENTS.md", Kind: KindFile, Versions: []string{version}, OpenCode: true},
+			{Name: "opencode-" + version + "-config", Source: prefix + "/opencode.jsonc", Target: "opencode.jsonc", Kind: KindFile, Versions: []string{version}, OpenCode: true},
+		}
+	}
+	v2extra := []Component{
+		{Name: "opencode-v2-cli", Source: "opencode/v2/cli.json", Target: "cli.json", Kind: KindFile, Versions: []string{"v2"}, OpenCode: true},
+		{Name: "opencode-v2-package", Source: "opencode/v2/package.json", Target: "package.json", Kind: KindFile, Versions: []string{"v2"}, OpenCode: true},
+		{Name: "opencode-v2-themes", Source: "opencode/v2/themes", Target: "themes", Kind: KindDir, Versions: []string{"v2"}, OpenCode: true},
+		{Name: "opencode-v2-plugins", Source: "opencode/v2/plugins", Target: "plugins", Kind: KindDir, Versions: []string{"v2"}, OpenCode: true},
+	}
+	return append(base("v1", "opencode/v1"), append(base("v2", "opencode/v2"), v2extra...)...)
+}
+
+// claudeComponents lista lo que va a ~/.claude, igual que install.ps1.
+func claudeComponents() []Component {
+	dir := func(name, source, target string) Component {
+		return Component{Name: name, Source: source, Target: target, Kind: KindDir, Versions: []string{"all"}}
+	}
+	return []Component{
+		dir("claude-agents", "claude/agents", ".claude/agents"),
+		dir("claude-commands", "claude/commands", ".claude/commands"),
+		dir("claude-hooks", "claude/hooks", ".claude/hooks"),
+		dir("claude-output-styles", "claude/output-styles", ".claude/output-styles"),
+		dir("claude-rules", "claude/rules", ".claude/rules"),
+		dir("claude-templates", "claude/templates", ".claude/templates"),
+		dir("claude-scripts", "claude/scripts", ".claude/scripts"),
+		dir("skills", "skills", ".claude/skills"),
+		{Name: "skill-registry", Source: "skill-registry.md", Target: ".claude/skill-registry.md", Kind: KindFile, Versions: []string{"all"}},
+		{Name: "claude-settings", Source: "settings.template.json", Target: ".claude/settings.json", Kind: KindSettings, Versions: []string{"all"}},
+	}
+}
+
+// All devuelve todos los componentes conocidos.
+func All() []Component {
+	return append(opencodeComponents(), claudeComponents()...)
+}
+
+// Plan devuelve los componentes a instalar para una versión ("v1" o "v2").
+func Plan(version string) ([]Component, error) {
+	if version != "v1" && version != "v2" {
+		return nil, fmt.Errorf("versión no soportada: %s (use v1 o v2)", version)
+	}
+	var out []Component
+	for _, c := range All() {
+		for _, v := range c.Versions {
+			if v == version || v == "all" {
+				out = append(out, c)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// UninstallPlan devuelve destinos únicos de desinstalación: los de opencode
+// son los mismos en V1 y V2 (mismo directorio destino), así que se deduplican.
+func UninstallPlan() []Component {
+	seen := map[string]bool{}
+	var out []Component
+	for _, c := range All() {
+		if c.Kind == KindSettings {
+			continue // settings.json jamás se elimina
+		}
+		key := fmt.Sprintf("%t/%s", c.OpenCode, c.Target)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, c)
+	}
+	return out
+}
+
+// ExpectedCounts es el contrato de conteos. contracts/manifest.json lo
+// espeja para consumidores fuera de Go y catalog_test verifica que las
+// tres fuentes (código, manifiesto, embed) coincidan.
+type ExpectedCounts struct {
+	AgentsV1       int `json:"agents_v1"`
+	AgentsV2       int `json:"agents_v2"`
+	AgentsClaude   int `json:"agents_claude"`
+	CommandsV1     int `json:"commands_v1"`
+	CommandsV2     int `json:"commands_v2"`
+	CommandsClaude int `json:"commands_claude"`
+	SkillsBase     int `json:"skills_base"`
+	SkillsContrib  int `json:"skills_contrib"`
+	Hooks          int `json:"hooks"`
+	Templates      int `json:"templates"`
+	RulesCommon    int `json:"rules_common"`
+}
+
+// Expected es el conteo verificado del repositorio actual.
+var Expected = ExpectedCounts{
+	AgentsV1: 34, AgentsV2: 34, AgentsClaude: 34,
+	CommandsV1: 6, CommandsV2: 6, CommandsClaude: 4,
+	SkillsBase: 102, SkillsContrib: 24,
+	Hooks: 6, Templates: 7, RulesCommon: 5,
+}

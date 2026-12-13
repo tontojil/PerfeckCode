@@ -1,0 +1,155 @@
+// Paquete app: despacho de comandos del CLI perfeckcode.
+//
+// Comandos: install, doctor, verify, uninstall, version, help.
+// Es el equivalente en Go de install.ps1/install.sh (install), los
+// scripts doctor.* (doctor/verify) y uninstall.* (uninstall).
+package app
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/tontojil/perfeckcode/internal/assets"
+	"github.com/tontojil/perfeckcode/internal/catalog"
+	"github.com/tontojil/perfeckcode/internal/doctor"
+	"github.com/tontojil/perfeckcode/internal/installer"
+	"github.com/tontojil/perfeckcode/internal/uninstall"
+)
+
+// Version la fija main vía -ldflags -X (mismo patrón que gentle-ai).
+var Version = "dev"
+
+const usage = `perfeckcode - instalador de PerfeckCode (agentes, skills y reglas)
+
+Uso:
+  perfeckcode install [--version v1|v2] [--home DIR] [--opencode-dir DIR]
+  perfeckcode doctor  [--version v1|v2] [--home DIR] [--installed]
+  perfeckcode verify
+  perfeckcode uninstall [--home DIR] [--opencode-dir DIR] [--delete]
+  perfeckcode version
+  perfeckcode help
+
+install     Instala el perfil v1 (opencode actual) o v2 (OpenCode 2.0).
+            Respalda lo existente como .backup-<fecha>; nunca sobrescribe
+            ~/.claude/settings.json (lo crea desde la plantilla si falta).
+doctor      Verifica el contenido embebido; con --installed compara además
+            el home destino contra el embed.
+verify      Igual que doctor sin --installed (alias para CI).
+uninstall   Retira lo instalado a .uninstall-<fecha> (o --delete para borrar).
+            No toca settings.json ni los respaldos .backup-*.
+`
+
+// Run ejecuta el CLI y devuelve el código de salida.
+func Run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stdout, usage)
+		return 0
+	}
+	cmd, rest := args[0], args[1:]
+	switch cmd {
+	case "install":
+		return runInstall(rest, stdout, stderr)
+	case "doctor", "verify":
+		return runDoctor(cmd, rest, stdout, stderr)
+	case "uninstall":
+		return runUninstall(rest, stdout, stderr)
+	case "version", "--version", "-v":
+		fmt.Fprintf(stdout, "perfeckcode %s\n", Version)
+		return 0
+	case "help", "--help", "-h":
+		fmt.Fprint(stdout, usage)
+		return 0
+	default:
+		fmt.Fprintf(stderr, "comando no reconocido: %s\n\n%s", cmd, usage)
+		return 1
+	}
+}
+
+func newFlagSet(name string, stderr io.Writer) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	return fs
+}
+
+func runInstall(args []string, stdout, stderr io.Writer) int {
+	fs := newFlagSet("install", stderr)
+	version := fs.String("version", "v1", "perfil a instalar: v1 o v2")
+	home := fs.String("home", "", "home destino (defecto: home del usuario)")
+	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+	plan, err := catalog.Plan(normalizeVersion(*version))
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	backups, err := installer.Install(assets.FS, plan, installer.Options{Home: *home, OpenCodeDir: *ocDir})
+	for _, b := range backups {
+		fmt.Fprintf(stdout, "Respaldo: %s\n", b)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "ERROR: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "Listo. Reinicie opencode/Claude Code y pruebe: @depurador hola\n")
+	return 0
+}
+
+func runDoctor(name string, args []string, stdout, stderr io.Writer) int {
+	fs := newFlagSet(name, stderr)
+	version := fs.String("version", "v1", "perfil para --installed: v1 o v2")
+	home := fs.String("home", "", "home a verificar con --installed")
+	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
+	installed := fs.Bool("installed", false, "comparar también lo instalado en el home")
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+	problems := doctor.VerifyEmbed(assets.FS)
+	if *installed {
+		problems = append(problems, doctor.VerifyInstalled(assets.FS, normalizeVersion(*version),
+			installer.Options{Home: *home, OpenCodeDir: *ocDir})...)
+	}
+	if len(problems) > 0 {
+		for _, p := range problems {
+			fmt.Fprintf(stdout, "FALLO: %s\n", p.Message)
+		}
+		return 1
+	}
+	fmt.Fprintln(stdout, "Diagnóstico verde: el contenido embebido es válido.")
+	return 0
+}
+
+func runUninstall(args []string, stdout, stderr io.Writer) int {
+	fs := newFlagSet("uninstall", stderr)
+	home := fs.String("home", "", "home destino")
+	ocDir := fs.String("opencode-dir", "", "dir de configuración de opencode")
+	del := fs.Bool("delete", false, "eliminar en vez de mover a .uninstall-<fecha>")
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+	removed, err := uninstall.Run(uninstall.Options{
+		Options: installer.Options{Home: *home, OpenCodeDir: *ocDir},
+		Delete:  *del,
+	})
+	for _, r := range removed {
+		fmt.Fprintf(stdout, "Retirado: %s\n", r)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "ERROR: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, "Desinstalado. settings.json y los respaldos .backup-* quedaron intactos.")
+	return 0
+}
+
+func normalizeVersion(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "v2", "2":
+		return "v2"
+	default:
+		return "v1"
+	}
+}

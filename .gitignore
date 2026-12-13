@@ -14,6 +14,8 @@ settings.json
 **/id_ed25519*
 
 # Dependencias y build
+/perfeckcode
+/perfeckcode.exe
 node_modules/
 __pycache__/
 *.pyc
