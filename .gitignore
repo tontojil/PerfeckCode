@@ -26,6 +26,7 @@ __pycache__/
 venv/
 dist/
 build/
+!internal/assets/skills/compliance-cl/references/build/
 coverage/
 .npm/
 

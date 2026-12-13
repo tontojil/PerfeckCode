@@ -9,3 +9,6 @@ El contenido legal se contrasta contra los textos oficiales incluidos en `source
 cambian y la interpretación requiere criterio profesional. Ver `references/cuando-acudir-a-abogado.md`.
 
 Distribuido bajo licencia [MIT](LICENSE) © 2026 Lelemon SpA.
+
+La carpeta `references/build/` se copia sin modificaciones del repositorio upstream
+[Lelemon-studio/compliance-cl](https://github.com/Lelemon-studio/compliance-cl) (MIT).
