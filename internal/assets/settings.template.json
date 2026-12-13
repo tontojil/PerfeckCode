@@ -12,38 +12,38 @@
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/hooks/validate-safe-ops.sh" }
+          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/scripts/run-hook.cmd validate-safe-ops.sh" }
         ]
       }
     ],
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/hooks/secret-detect.sh" }
+          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/scripts/run-hook.cmd secret-detect.sh" }
         ]
       }
     ],
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/hooks/check-auto-save-stash.sh" }
+          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/scripts/run-hook.cmd check-auto-save-stash.sh" }
         ]
       },
       {
         "hooks": [
-          { "type": "command", "command": "{{PERFECKCODE_PYTHON}} {{PERFECKCODE_CLAUDE_HOME}}/hooks/handoff-session-start.py" }
+          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/scripts/run-hook.cmd {{PERFECKCODE_PYTHON}} handoff-session-start.py" }
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/hooks/handoff-stop.sh" }
+          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/scripts/run-hook.cmd handoff-stop.sh" }
         ]
       },
       {
         "hooks": [
-          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/hooks/stop-check-pending.sh" }
+          { "type": "command", "command": "{{PERFECKCODE_CLAUDE_HOME}}/scripts/run-hook.cmd stop-check-pending.sh" }
         ]
       }
     ]

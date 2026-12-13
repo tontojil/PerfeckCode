@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -489,9 +490,27 @@ func verifySettings(fsys fs.FS, c catalog.Component, dest, home string, opts ins
 		}}
 	}
 	var problems []Problem
-	// (a) toda ruta de script referenciada debe existir.
+	// (a) todo hook referenciado debe existir en disco. Los comandos que
+	// van por el despachador (T4) declaran el hook por NOMBRE CORTO detrás
+	// de run-hook.cmd (con el intérprete opcional de por medio): se
+	// resuelve contra el dir hooks hermano del despachador, igual que lo
+	// hace el propio run-hook.cmd. Los demás comandos (propios del
+	// usuario) siguen revisando tokens .sh/.py directos.
 	for event, cmds := range declarados {
 		for _, cmd := range cmds {
+			ruta, despachado := hookRutaDeComando(cmd)
+			if despachado {
+				if ruta == "" {
+					problems = append(problems, Problem{Message: fmt.Sprintf(
+						"hooks: el comando de %s va por run-hook.cmd pero no declara un script .sh o .py: %s", event, cmd)})
+					continue
+				}
+				if _, err := os.Stat(ruta); err != nil {
+					problems = append(problems, Problem{Message: fmt.Sprintf(
+						"hooks: el comando de %s apunta a un archivo que no existe: %s", event, filepath.ToSlash(ruta))})
+				}
+				continue
+			}
 			for _, tok := range strings.Fields(cmd) {
 				if !strings.HasSuffix(tok, ".sh") && !strings.HasSuffix(tok, ".py") {
 					continue
@@ -551,6 +570,30 @@ func verifySettings(fsys fs.FS, c catalog.Component, dest, home string, opts ins
 		}
 	}
 	return problems
+}
+
+// hookRutaDeComando resuelve el hook que ejecuta un comando del
+// despachador T4: "<claudeHome>/scripts/run-hook.cmd [palabras del
+// intérprete] <script>.sh|.py [args...]". Un nombre corto (sin barras) se
+// resuelve contra el dir hooks hermano del despachador, igual que lo hace
+// run-hook.cmd. Devuelve la ruta resuelta ("" si el comando va por el
+// despachador pero no declara script) y si el comando va por el
+// despachador (su token ejecutable termina en run-hook.cmd).
+func hookRutaDeComando(cmd string) (ruta string, despachado bool) {
+	campos := strings.Fields(cmd)
+	for i, tok := range campos {
+		if !strings.HasSuffix(strings.ToLower(tok), "run-hook.cmd") {
+			continue
+		}
+		for _, script := range campos[i+1:] {
+			if strings.HasSuffix(script, ".sh") || strings.HasSuffix(script, ".py") {
+				base := filepath.Dir(filepath.FromSlash(tok))
+				return filepath.Join(base, "..", "hooks", filepath.FromSlash(script)), true
+			}
+		}
+		return "", true
+	}
+	return "", false
 }
 
 // hookCommands extrae evento → comandos de un bloque hooks de settings

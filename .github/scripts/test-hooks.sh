@@ -113,6 +113,67 @@ check "fail-closed: JSON malformado sin flag denegado" 2 '{"tool_input": {'
 check "fail-closed: JSON malformado CON --no-verify denegado" 2 '{"tool_input": {"command": "git commit --no-verify -m x'
 check "fail-closed sin jq: JSON malformado CON --no-verify denegado" 2 '{"tool_input": {"command": "git commit --no-verify -m x' sandbox
 
+# === Despachador poliglota run-hook.cmd (T4) ==================================
+# En Linux/macOS el despachador corre su prologo POSIX y exec el hook con el
+# mismo stdin/stdout/stderr; aqui se prueba la ruta Unix (la rama cmd.exe de
+# Windows no puede ejecutarse desde bash). Los casos pasan la ruta ABSOLUTA
+# del script (el despachador la usa tal cual) y un NOMBRE CORTO (lo resuelve
+# contra el dir hooks hermano de scripts/).
+DISPATCHER="$ROOT/internal/assets/claude/scripts/run-hook.cmd"
+if [ ! -f "$DISPATCHER" ]; then
+  echo "FALLO: no se encuentra el despachador en $DISPATCHER" >&2
+  exit 1
+fi
+
+printf 'printf "despacho-ok\\n"\n' >"$TMP/hook-exito.sh"
+printf 'exit 3\n' >"$TMP/hook-falla.sh"
+printf 'grep -q despacho-stdin\n' >"$TMP/hook-stdin.sh"
+printf 'echo despacho-err >&2\nexit 4\n' >"$TMP/hook-stderr.sh"
+
+dcheck() {
+  local name="$1" expected="$2" input="$3" script="$4" outw="${5:-}"
+  printf '%s' "$input" | bash "$DISPATCHER" "$script" >"$OUT" 2>"$ERR"
+  code=$?
+  if [ -n "$outw" ] && ! grep -qF "$outw" "$OUT"; then
+    FAIL=$((FAIL + 1)); echo "FAIL: $name (stdout sin '$outw')"; return
+  fi
+  if [ "$code" = "$expected" ]; then
+    PASS=$((PASS + 1)); echo "PASS: $name"
+  else
+    FAIL=$((FAIL + 1)); echo "FAIL: $name (esperado exit $expected, obtuvo exit $code)"
+  fi
+}
+
+dcheck "despachador: exit 0 se propaga con stdout" 0 '' "$TMP/hook-exito.sh" despacho-ok
+dcheck "despachador: exit 3 del hook se propaga" 3 '' "$TMP/hook-falla.sh"
+dcheck "despachador: stdin pasa al hook" 0 'despacho-stdin' "$TMP/hook-stdin.sh"
+dcheck "despachador: exit 4 con stderr" 4 '' "$TMP/hook-stderr.sh"
+if [ -s "$ERR" ] && grep -qF 'despacho-err' "$ERR"; then
+  PASS=$((PASS + 1)); echo "PASS: despachador: stderr pasa sin tocar stdin"
+else
+  FAIL=$((FAIL + 1)); echo "FAIL: despachador: stderr pasa sin tocar stdin"
+fi
+# Nombre corto: el despachador resuelve contra <scripts>/../hooks y ejecuta
+# el hook REAL validate-safe-ops.sh con su contrato stdin JSON.
+if printf '%s' "$(json_cmd 'git status')" | bash "$DISPATCHER" validate-safe-ops.sh >"$OUT" 2>"$ERR"; then
+  PASS=$((PASS + 1)); echo "PASS: despachador: nombre corto resuelve hooks/ (guard real)"
+else
+  FAIL=$((FAIL + 1)); echo "FAIL: despachador: nombre corto resuelve hooks/ (guard real) (exit $?)"
+fi
+# Script inexistente: fallo alto (127), nunca silencio (S10).
+dcheck "despachador: script inexistente falla alto (127)" 127 '' "$TMP/inexistente.sh"
+# Guard denegado a traves del despachador: el wiring real bloquea igual.
+if printf '%s' "$(json_cmd 'git commit --no-verify -m x')" | bash "$DISPATCHER" validate-safe-ops.sh >"$OUT" 2>"$ERR"; then
+  FAIL=$((FAIL + 1)); echo "FAIL: despachador: guard deniega --no-verify a traves del despachador"
+else
+  code=$?
+  if [ "$code" = "2" ] && grep -qF 'no-verify' "$ERR"; then
+    PASS=$((PASS + 1)); echo "PASS: despachador: guard deniega --no-verify a traves del despachador"
+  else
+    FAIL=$((FAIL + 1)); echo "FAIL: despachador: guard deniega --no-verify (exit $code, stderr: $(cat "$ERR"))"
+  fi
+fi
+
 echo
 echo "Resumen: $PASS PASS, $FAIL FAIL"
 if [ "$FAIL" -gt 0 ]; then

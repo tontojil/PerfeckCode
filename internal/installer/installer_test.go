@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -404,10 +405,10 @@ func TestInstallRendersSettingsHooks(t *testing.T) {
 	}
 	claudeHome := filepath.ToSlash(filepath.Join(home, ".claude"))
 	want := map[string][][]string{
-		"PreToolUse":       {{"{{CLAUDE}}/hooks/validate-safe-ops.sh"}},
-		"UserPromptSubmit": {{"{{CLAUDE}}/hooks/secret-detect.sh"}},
-		"SessionStart":     {{"{{CLAUDE}}/hooks/check-auto-save-stash.sh"}, {"python3", "{{CLAUDE}}/hooks/handoff-session-start.py"}},
-		"Stop":             {{"{{CLAUDE}}/hooks/handoff-stop.sh"}, {"{{CLAUDE}}/hooks/stop-check-pending.sh"}},
+		"PreToolUse":       {{"{{CLAUDE}}/scripts/run-hook.cmd validate-safe-ops.sh"}},
+		"UserPromptSubmit": {{"{{CLAUDE}}/scripts/run-hook.cmd secret-detect.sh"}},
+		"SessionStart":     {{"{{CLAUDE}}/scripts/run-hook.cmd check-auto-save-stash.sh"}, {"python3", "{{CLAUDE}}/scripts/run-hook.cmd", "handoff-session-start.py"}},
+		"Stop":             {{"{{CLAUDE}}/scripts/run-hook.cmd handoff-stop.sh"}, {"{{CLAUDE}}/scripts/run-hook.cmd stop-check-pending.sh"}},
 	}
 	if len(comandos) != len(want) {
 		t.Fatalf("hooks con %d eventos, se esperaban %d: %v", len(comandos), len(want), comandos)
@@ -430,7 +431,9 @@ func TestInstallRendersSettingsHooks(t *testing.T) {
 	if matchers["PreToolUse"] != "Bash" {
 		t.Fatalf("matcher de PreToolUse = %q, se esperaba Bash", matchers["PreToolUse"])
 	}
-	// Rutas con barras forward y sin placeholders sobrevivientes.
+	// Toda ruta de hook referenciada existe en el árbol instalado: los
+	// comandos van por el despachador (T4), que declara el hook por
+	// nombre corto y lo resuelve contra <claudeHome>/hooks.
 	for event, cmds := range comandos {
 		for _, cmd := range cmds {
 			if strings.Contains(cmd, "{{") {
@@ -439,12 +442,12 @@ func TestInstallRendersSettingsHooks(t *testing.T) {
 			if strings.Contains(cmd, "\\") {
 				t.Fatalf("hooks.%s: ruta con backslash (bash en Windows no la acepta): %q", event, cmd)
 			}
-			for _, tok := range strings.Fields(cmd) {
-				if strings.HasSuffix(tok, ".sh") || strings.HasSuffix(tok, ".py") {
-					if _, err := os.Stat(tok); err != nil {
-						t.Fatalf("hooks.%s: la ruta %q no existe: %v", event, tok, err)
-					}
-				}
+			script, ok := scriptDeComando(cmd)
+			if !ok {
+				t.Fatalf("hooks.%s: comando sin script .sh/.py tras run-hook.cmd: %q", event, cmd)
+			}
+			if _, err := os.Stat(filepath.Join(home, ".claude", "hooks", script)); err != nil {
+				t.Fatalf("hooks.%s: el hook %q no existe en hooks/: %v", event, script, err)
 			}
 		}
 	}
@@ -534,5 +537,115 @@ func TestInstallDegradaSinPython(t *testing.T) {
 	}
 	if string(raw) != string(segundo) {
 		t.Fatal("reinstalar sin Python no produjo un settings.json byte-idéntico")
+	}
+}
+
+// scriptDeComando devuelve el script que declara un comando del despachador
+// T4: "<claudeHome>/scripts/run-hook.cmd [palabras del intérprete]
+// <script>.sh|.py [args...]". El hook es el primer token tras run-hook.cmd
+// que termina en .sh o .py (con "py -3" como intérprete, son tres tokens
+// antes del script). ok=false si el comando no va por el despachador o no
+// declara script.
+func scriptDeComando(cmd string) (script string, ok bool) {
+	campos := strings.Fields(cmd)
+	for i, tok := range campos {
+		if !strings.HasSuffix(tok, "run-hook.cmd") {
+			continue
+		}
+		for _, cand := range campos[i+1:] {
+			if strings.HasSuffix(cand, ".sh") || strings.HasSuffix(cand, ".py") {
+				return cand, true
+			}
+		}
+		return "", false
+	}
+	return "", false
+}
+
+// TestSettingsVaPorElDespachador (T4): todo comando de hook del settings
+// instalado pasa por scripts/run-hook.cmd, el hook que declara existe en
+// <home>/.claude/hooks (el despachador resuelve nombres cortos contra el
+// dir hermano) y el hook Python lleva el intérprete renderizado DETRÁS del
+// despachador: "python3 run-hook.cmd ..." haría que Python intentara
+// interpretar el .cmd; "run-hook.cmd python3 ..." lo ejecuta el despachador.
+func TestSettingsVaPorElDespachador(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
+	home := t.TempDir()
+	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
+		CodexDir: filepath.Join(home, ".codex"), Now: time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC), PythonProbe: probeFija("python3")}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(home, ".claude", "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("settings.json no es JSON válido: %v", err)
+	}
+	hooks, ok := doc["hooks"].(map[string]any)
+	if !ok {
+		t.Fatalf("settings.json sin bloque hooks: %s", raw)
+	}
+	disp := filepath.ToSlash(filepath.Join(home, ".claude")) + "/scripts/run-hook.cmd "
+	total := 0
+	for event, entries := range hooks {
+		for _, e := range entries.([]any) {
+			em := e.(map[string]any)
+			for _, h := range em["hooks"].([]any) {
+				cmd := h.(map[string]any)["command"].(string)
+				total++
+				if !strings.Contains(cmd, disp) {
+					t.Fatalf("hooks.%s: comando sin despachador %q: %q", event, disp, cmd)
+				}
+				script, ok := scriptDeComando(cmd)
+				if !ok {
+					t.Fatalf("hooks.%s: comando sin script .sh/.py tras run-hook.cmd: %q", event, cmd)
+				}
+				if _, err := os.Stat(filepath.Join(home, ".claude", "hooks", script)); err != nil {
+					t.Fatalf("hooks.%s: el hook %q no existe en hooks/: %v", event, script, err)
+				}
+				if strings.Contains(script, "handoff-session-start.py") {
+					if itoken := strings.Index(cmd, "run-hook.cmd"); itoken >= 0 && strings.Index(cmd, "python3") < itoken {
+						t.Fatalf("hooks.%s: el intérprete va antes del despachador (Python interpretaría el .cmd): %q", event, cmd)
+					}
+				}
+			}
+		}
+	}
+	if total != 6 {
+		t.Fatalf("se esperaban 6 hooks cableados vía despachador, hay %d", total)
+	}
+}
+
+// TestInstalaCmdEjecutable (T4): el despachador run-hook.cmd se instala
+// con permisos de ejecución (0755, como .sh/.py). Windows no modela el bit
+// de ejecución en os.Stat (se salta esa aserción allí: cmd.exe no lo
+// necesita); en POSIX el despachador corre por exec directo y el bit es
+// obligatorio.
+func TestInstalaCmdEjecutable(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
+	home := t.TempDir()
+	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
+		CodexDir: filepath.Join(home, ".codex"), Now: time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC), PythonProbe: probeFija("python3")}
+	plan, err := catalog.Plan("v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+		t.Fatal(err)
+	}
+	disp := filepath.Join(home, ".claude", "scripts", "run-hook.cmd")
+	info, err := os.Stat(disp)
+	if err != nil {
+		t.Fatalf("el despachador no se instaló en %s: %v", disp, err)
+	}
+	if runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
+		t.Fatalf("run-hook.cmd sin bit de ejecución (modo %v)", info.Mode())
 	}
 }

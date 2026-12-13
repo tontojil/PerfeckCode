@@ -305,7 +305,9 @@ func fixPerms(fsys fs.FS, c catalog.Component, dest string) {
 }
 
 func filePerm(name string) os.FileMode {
-	if strings.HasSuffix(name, ".sh") || strings.HasSuffix(name, ".py") {
+	// .cmd: el despachador de hooks (T4) corre por exec directo en POSIX
+	// y cmd.exe no necesita el bit en Windows; mismo 0755 que .sh/.py.
+	if strings.HasSuffix(name, ".sh") || strings.HasSuffix(name, ".py") || strings.HasSuffix(name, ".cmd") {
 		return 0o755
 	}
 	return 0o644

@@ -141,10 +141,10 @@ func TestVerifyInstalledDetectaWiringAlterado(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Cambia el comando del guard a otro hook real: la ruta existe, así
-	// que el único hallazgo posible es el wiring alterado.
-	reemplazo := filepath.ToSlash(rutaHook(home, "secret-detect.sh"))
-	alterado := strings.Replace(string(raw), rutaHookTmpl(home, "validate-safe-ops.sh"), reemplazo, 1)
+	// Cambia el script del guard por otro hook real (secret-detect.sh):
+	// la ruta resuelta existe, así que el único hallazgo posible es el
+	// wiring alterado.
+	alterado := strings.Replace(string(raw), rutaCmdTmpl(home, "validate-safe-ops.sh"), rutaCmdTmpl(home, "secret-detect.sh"), 1)
 	if alterado == string(raw) {
 		t.Fatalf("el reemplazo no encontró el comando del guard en:\n%s", raw)
 	}
@@ -160,10 +160,10 @@ func TestVerifyInstalledDetectaWiringAlterado(t *testing.T) {
 	t.Fatalf("doctor debió reportar el wiring alterado (validate-safe-ops.sh); problemas:\n%s", lista(problems))
 }
 
-// rutaHookTmpl reconstruye el comando esperado en el settings instalado:
-// claude home con barras forward + hooks/<nombre>.
-func rutaHookTmpl(home, name string) string {
-	return filepath.ToSlash(filepath.Join(home, ".claude", "hooks", name))
+// rutaCmdTmpl reconstruye el comando esperado en el settings instalado
+// (T4): claude home con barras forward + scripts/run-hook.cmd + el script.
+func rutaCmdTmpl(home, script string) string {
+	return filepath.ToSlash(filepath.Join(home, ".claude", "scripts", "run-hook.cmd")) + " " + script
 }
 
 // TestVerifyInstalledResuelveAntigravityComoInstall (T27): doctor resuelve
@@ -213,6 +213,28 @@ func TestVerifyInstalledResuelveAntigravityComoInstall(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestVerifyInstalledDetectaHookPythonFaltanteTrasDespachador (T4): el
+// hook Python va por el despachador con el intérprete como argumento
+// (run-hook.cmd python3 handoff-session-start.py); doctor resuelve el
+// nombre corto contra <home>/.claude/hooks y falla nombrando la ruta real
+// aunque el comando no la contenga literalmente.
+func TestVerifyInstalledDetectaHookPythonFaltanteTrasDespachador(t *testing.T) {
+	home := t.TempDir()
+	opts := instalarEn(t, home, "")
+	faltante := rutaHook(home, "handoff-session-start.py")
+	if err := os.Remove(faltante); err != nil {
+		t.Fatal(err)
+	}
+	problems := VerifyInstalled(assets.FS, "v1", opts)
+	enSettings := filepath.ToSlash(faltante)
+	for _, p := range problems {
+		if !p.Warning && strings.Contains(p.Message, enSettings) {
+			return
+		}
+	}
+	t.Fatalf("doctor debió fallar nombrando %s; problemas:\n%s", enSettings, lista(problems))
 }
 
 func lista(ps []Problem) string {
