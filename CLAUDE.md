@@ -3,9 +3,9 @@
 ## Hierarchy
 
 - `~/.claude/CLAUDE.md` (personal) > this file.
-- `internal/assets/claude/rules/common/*.md` — always-on rules (coding-style, git-workflow, testing, security, patterns). Fuente del repo; instalado en `~/.claude/rules/common/`.
+- `internal/assets/claude/rules/common/*.md` — always-on rules (coding-style, git-workflow, minimalismo, patterns, security, testing). Fuente del repo; instalado en `~/.claude/rules/common/`.
 - `internal/assets/claude/rules/npm-security.md` — supply chain hardening.
-- Project-level `CLAUDE.md` overrides this file. Índice de skills del repo: `AGENTS.md`; detalle de capas: `docs/architecture.md`.
+- Project-level `CLAUDE.md` overrides this file. Índice de skills del repo: `internal/assets/skill-registry.md`; detalle de capas: `docs/architecture.md`.
 
 ## CLI Tools (non-negotiable)
 

@@ -42,5 +42,8 @@ coverage/
 Thumbs.db
 .vscode/
 .idea/
+# Caches de herramientas locales
+.atl/
+.codegraph/
 # Referencias externas clonadas para auditoria (solo local, nunca versionar)
 /.refs/
