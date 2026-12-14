@@ -15,6 +15,10 @@ PerfeckCode es un binario Go (`perfeckcode`) que instala agentes, skills y regla
 3. Sin secretos: solo `internal/assets/settings.template.json` con valores de ejemplo. El hook `secret-detect` bloquea claves reales.
 4. Si agregas agentes, skills, comandos o hooks: actualiza `catalog.Expected` + `contracts/manifest.json` + `internal/assets/skill-registry.md` + conteos del README en la misma PR. `catalog_test.go` verifica que coincidan con el embed.
 
+## Symlinks en Windows
+
+El `CLAUDE.md` de la raíz es un symlink a `AGENTS.md` (git lo registra con modo `120000`). En Windows, el clone necesita soporte de symlinks (Developer Mode activado, o `git config --global core.symlinks true` antes de clonar); si no, git materializa el enlace como un archivo de texto de una línea y el test `TestRootClaudeMdIsSymlinkToAgents` de `internal/catalog` falla con un mensaje que lo indica.
+
 ## Verificación (antes de pedir review)
 
 ```bash
