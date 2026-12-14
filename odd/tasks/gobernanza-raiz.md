@@ -17,15 +17,15 @@ S5. Ninguna regla de `.gitattributes` puede apuntar a una ruta inexistente.
 
 ## Tasks
 
-T1 — S1 — Reescribir `AGENTS.md` como instrucciones de trabajo en el repo (qué es, layout, contrato de conteos, comandos de verificación, ramas, puntero a `internal/assets/skill-registry.md`); arreglar la enumeración de `claude/rules/common` y el puntero de índice de skills en `CLAUDE.md`; documentar en `CONTRIBUTING.md` la regla `scripts/` (tooling del repo, corrible por cualquiera) vs `.github/scripts/` (conectado solo a CI). (esta unidad)
+T1 — S1 — LISTA (b7db589). Reescribir `AGENTS.md` como instrucciones de trabajo en el repo (qué es, layout, contrato de conteos, comandos de verificación, ramas, puntero a `internal/assets/skill-registry.md`); arreglar la enumeración de `claude/rules/common` y el puntero de índice de skills en `CLAUDE.md`; documentar en `CONTRIBUTING.md` la regla `scripts/` (tooling del repo, corrible por cualquiera) vs `.github/scripts/` (conectado solo a CI). (esta unidad)
 
-T2 — S2,S4 — Arreglar los tres manifiestos de plugin de la raíz (ver L2): `.claude-plugin/` funciona; `.antigravity-plugin/` no declara componentes y falla al instalar; `.codex-plugin/` declara un conteo de skills que no coincide con el embed. Cada manifiesto queda operativo en su CLI o se elimina.
+T2 — S2,S4 — LISTA (75eaa98). Arreglar los tres manifiestos de plugin de la raíz (ver L2): `.claude-plugin/` funciona; `.antigravity-plugin/` no declara componentes y falla al instalar; `.codex-plugin/` declara un conteo de skills que no coincide con el embed. Cada manifiesto queda operativo en su CLI o se elimina.
 
-T3 — S3,S4 — Test de rutas y conteos de los manifiestos de plugin contra el embed, equivalente a `TestManifestMatchesEmbed`: si un plugin declara componentes o conteos, se verifica; si no se puede verificar, no existe.
+T3 — S3,S4 — LISTA (75eaa98). Test de rutas y conteos de los manifiestos de plugin contra el embed, equivalente a `TestManifestMatchesEmbed`: si un plugin declara componentes o conteos, se verifica; si no se puede verificar, no existe.
 
-T4 — S3 — Quitar los conteos vencidos de los documentos (README.md, `docs/architecture.md`, `CONTRIBUTING.md`) y atar lo que quede al contrato: un conteo en prosa solo se escribe si un test lo detecta cuando se desvía de `contracts/manifest.json`.
+T4 — S3 — LISTA (1d4c073). Quitar los conteos vencidos de los documentos (README.md, `docs/architecture.md`, `CONTRIBUTING.md`) y atar lo que quede al contrato: un conteo en prosa solo se escribe si un test lo detecta cuando se desvía de `contracts/manifest.json`.
 
-T5 — S5 — Reapuntar las reglas linguist de `.gitattributes` de `skills/...` (raíz inexistente) a las rutas reales del embed, verificando cada destino, y agregar `.atl/` y `.codegraph/` a `.gitignore`. (esta unidad)
+T5 — S5 — LISTA (b7db589). Reapuntar las reglas linguist de `.gitattributes` de `skills/...` (raíz inexistente) a las rutas reales del embed, verificando cada destino, y agregar `.atl/` y `.codegraph/` a `.gitignore`. (esta unidad)
 
 T6 — S2 — LISTA. `SECURITY.md` creado en la raíz: superficie real (escritura en config de clientes, hooks ejecutables multilenguaje, descarga/verificación de artefactos, `settings.json` create-only), canal de reporte (Security Advisories de GitHub, único canal; no issue público primero), qué incluir, alcance (solo último release) y expectativas best-effort. Sin conteos ni LTS inventado. Ver L5.
 
