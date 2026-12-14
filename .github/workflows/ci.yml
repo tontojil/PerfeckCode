@@ -117,36 +117,41 @@ jobs:
     # así que CI en macOS es el único lugar donde la fórmula se ejecuta de
     # verdad. Si va en rojo, corregir la fórmula o el release; nunca eliminar
     # este job para ponerlo verde.
+    #
+    # SIN BREW AUDIT, ADELANTADO A QUIEN MANTENGA ESTE JOB: auditar la propia
+    # fórmula NO es alcanzable desde CI. Dos fracasos reales de este job lo
+    # demuestran:
+    #   1. Audit por NOMBRE (con tap local): Homebrew exige un tap, y al
+    #      crear el tap del runner se negó a cargar la fórmula con
+    #      "Refusing to load formula tontojil/perfeckcode/perfeckcode from
+    #      untrusted tap tontojil/perfeckcode".
+    #   2. Audit por RUTA (tap eliminado): deshabilitado por política de
+    #      Homebrew con "Calling brew audit [path ...] is disabled! Use brew
+    #      audit [name ...] instead.".
+    # En conjunto: el audit por nombre exige un tap y Homebrew rechaza un
+    # tap efímero que el runner acaba de fabricar segundos antes, así que no
+    # hay vía válida para auditar una fórmula propia sin publicarla antes.
+    # Por eso este job NO intenta `brew audit` y demuestra lo que sí es
+    # demostrable y relevante: (a) sintaxis Ruby de la fórmula con `ruby -c`,
+    # (b) los cuatro pares asset/digest contra el checksums.txt del release
+    # fijado, (c) instalación real con `brew install --formula <ruta>` y
+    # (d) ejecución (`perfeckcode version` + `brew test` por nombre).
+    # NO reintroduzcas un tap ni un audit por ruta: ambos están probados que
+    # fallan (los dos errores de arriba) y volverán a poner el job en rojo
+    # cerrado. Si una versión futura de Homebrew vuelve a permitir alguna de
+    # las dos vías, es aquí donde se documenta y se reactiva; mientras
+    # tanto, no lo "simplifiques" de vuelta.
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # SIN TAP ADELANTADO: Homebrew moderno se niega a cargar fórmulas de
-      # taps de terceros que no estén explícitamente "trusted" (falla con
-      # "Refusing to load formula ... from untrusted tap", que fue el primer
-      # run real de este job). Un tap efímero del runner además no aporta
-      # nada de confianza: sería un tap de un solo commit que el propio job
-      # acaba de fabricar. En su lugar, se auditorea, instala y prueba la
-      # fórmula directamente por su RUTA en el repo (brew audit, install y
-      # test aceptan una ruta, igual que `brew install ./formula.rb`), que
-      # es exactamente lo que este job quiere demostrar: que ESTE archivo
-      # instala ESTE artifact. Si alguien reintroduce un tap, hay que
-      # marcarlo trusted con el mecanismo documentado de Homebrew (ver su
-      # doc de "trusted taps") o el job volverá a fallar cerrado con el
-      # mismo "untrusted tap". No lo "simplifiques" de vuelta a un tap.
-      - name: brew audit --strict
+      - name: ruby -c (sintaxis Ruby de la fórmula)
         shell: bash
-        run: |
-          # Sin exclusiones: no se tolera ningún hallazgo con `|| true`.
-          # Hoy no hay ningún check excluido; si un check de estilo de
-          # Homebrew marca algo genuinamente nuestro, se corrige en la
-          # fórmula, y si algún día hay que excluir un check concreto, se
-          # documenta aquí su motivo exacto.
-          # El chequeo de versión contra el último release de GitHub es
-          # deseado: si se publica un release nuevo sin rellenar la fórmula,
-          # este paso va en rojo.
-          # Por ruta, no por nombre de tap: ver el bloque SIN TAP de arriba.
-          brew audit --strict --formula packaging/homebrew/perfeckcode.rb
+        # ruby -c devuelve 1 ante cualquier error de sintaxis: falla cerrada,
+        # sin tolerancia. No sustituye al audit (que no es alcanzable, ver
+        # arriba) pero garantiza que el archivo es Ruby válido antes de que
+        # Homebrew intente cargarlo.
+        run: ruby -c packaging/homebrew/perfeckcode.rb
       - name: Digests de la fórmula vs checksums.txt del release
         shell: bash
         run: |
@@ -185,11 +190,16 @@ jobs:
         run: |
           # El asset es un tar.gz con el binario precompilado: no hay nada
           # que construir, así que `brew install` a secas es el camino real.
-          # Instalación por ruta (ver SIN TAP): Homebrew descarga el asset
-          # de la url fijada y verifica su sha256; un 404 o digest inválido
-          # falla aquí.
+          # Instalación por ruta con --formula (sin tap, ver arriba): esta es
+          # la forma documentada de instalar una fórmula local
+          # (`brew install ./formula.rb` ≡ `--formula <ruta>`). Homebrew
+          # descarga el asset de la url fijada y verifica su sha256; un 404 o
+          # digest inválido falla aquí. El run de CI debe demostrar que la
+          # versión actual de Homebrew acepta esta invocación; si la
+          # rechazara, se documenta en este comentario la que sí funcione y
+          # se cambia, nunca se degrada con `|| true`.
           VER="$(grep -E '^  version "' packaging/homebrew/perfeckcode.rb | sed 's/.*"\(.*\)"/\1/')"
-          brew install packaging/homebrew/perfeckcode.rb
+          brew install --formula ./packaging/homebrew/perfeckcode.rb
           OUT="$(perfeckcode version)"
           echo "$OUT"
           case "$OUT" in
@@ -198,7 +208,9 @@ jobs:
           esac
       - name: brew test
         shell: bash
-        # Por ruta: la fórmula no vive en ningún tap (ver SIN TAP), así que
-        # el nombre `perfeckcode` no siempre resolvería; la ruta resuelve
-        # contra la fórmula instalada por el paso anterior.
-        run: brew test packaging/homebrew/perfeckcode.rb
+        # Por NOMBRE, no por ruta: la fórmula ya quedó instalada en el paso
+        # anterior, así que `perfeckcode` resuelve contra la fórmula
+        # instalada. Si una versión de Homebrew no resuelve el nombre de una
+        # fórmula instalada por ruta, este paso cae en rojo y se elimina del
+        # job con esa evidencia; nunca se degrada con `|| true`.
+        run: brew test perfeckcode
