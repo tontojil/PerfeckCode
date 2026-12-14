@@ -12,14 +12,6 @@
       "frozen_bytes": 9239
     },
     {
-      "path": "skills/avoid-ai-writing/SKILL.md",
-      "frozen_bytes": 33205
-    },
-    {
-      "path": "skills/buen-gusto-diseno/SKILL.md",
-      "frozen_bytes": 17485
-    },
-    {
       "path": "skills/buscar-habilidades/SKILL.md",
       "frozen_bytes": 8717
     },
@@ -52,20 +44,12 @@
       "frozen_bytes": 11017
     },
     {
-      "path": "skills/diseno-frontend/SKILL.md",
-      "frozen_bytes": 14833
-    },
-    {
       "path": "skills/diseno-taste-frontend/SKILL.md",
       "frozen_bytes": 13374
     },
     {
       "path": "skills/escritura-humana/SKILL.md",
       "frozen_bytes": 9871
-    },
-    {
-      "path": "skills/estilo-informes/SKILL.md",
-      "frozen_bytes": 16566
     },
     {
       "path": "skills/experto-go/SKILL.md",
@@ -104,20 +88,8 @@
       "frozen_bytes": 10714
     },
     {
-      "path": "skills/humanizer/SKILL.md",
-      "frozen_bytes": 28833
-    },
-    {
       "path": "skills/imagemagick/SKILL.md",
       "frozen_bytes": 9041
-    },
-    {
-      "path": "skills/inacap/SKILL.md",
-      "frozen_bytes": 23270
-    },
-    {
-      "path": "skills/informe-maestro/SKILL.md",
-      "frozen_bytes": 17273
     },
     {
       "path": "skills/iniciacion-fuzzing/SKILL.md",
@@ -130,10 +102,6 @@
     {
       "path": "skills/mejorar-prompt/SKILL.md",
       "frozen_bytes": 8944
-    },
-    {
-      "path": "skills/mobile-native/SKILL.md",
-      "frozen_bytes": 16904
     },
     {
       "path": "skills/next-bundle-optimizer/SKILL.md",
@@ -184,10 +152,6 @@
       "frozen_bytes": 10102
     },
     {
-      "path": "skills/sistematizacion-uc/SKILL.md",
-      "frozen_bytes": 15603
-    },
-    {
       "path": "skills/stitch-extraer-diseno/SKILL.md",
       "frozen_bytes": 9958
     },
@@ -206,10 +170,6 @@
     {
       "path": "skills/test-driven-development/SKILL.md",
       "frozen_bytes": 9867
-    },
-    {
-      "path": "skills/xlsx/SKILL.md",
-      "frozen_bytes": 15258
     },
     {
       "path": "skills/zod/SKILL.md",
@@ -235,7 +195,7 @@
     },
     {
       "path": "skills/xlsx",
-      "frozen_bytes": 1096858
+      "frozen_bytes": 1098880
     }
   ]
 }
