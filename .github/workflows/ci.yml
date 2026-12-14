@@ -190,16 +190,18 @@ jobs:
         run: |
           # El asset es un tar.gz con el binario precompilado: no hay nada
           # que construir, así que `brew install` a secas es el camino real.
-          # Instalación por ruta con --formula (sin tap, ver arriba): esta es
-          # la forma documentada de instalar una fórmula local
-          # (`brew install ./formula.rb` ≡ `--formula <ruta>`). Homebrew
+          # Instalación por ruta, SIN --formula (sin tap, ver arriba):
+          # `--formula ./ruta.rb` NO instala por ruta: Homebrew lo trata como
+          # NOMBRE de fórmula y falla con "No formulae found for
+          # perfeckcode." (error observado en CI). La forma documentada para
+          # un archivo local es `brew install ./formula.rb` a secas. Homebrew
           # descarga el asset de la url fijada y verifica su sha256; un 404 o
           # digest inválido falla aquí. El run de CI debe demostrar que la
           # versión actual de Homebrew acepta esta invocación; si la
           # rechazara, se documenta en este comentario la que sí funcione y
           # se cambia, nunca se degrada con `|| true`.
           VER="$(grep -E '^  version "' packaging/homebrew/perfeckcode.rb | sed 's/.*"\(.*\)"/\1/')"
-          brew install --formula ./packaging/homebrew/perfeckcode.rb
+          brew install ./packaging/homebrew/perfeckcode.rb
           OUT="$(perfeckcode version)"
           echo "$OUT"
           case "$OUT" in
