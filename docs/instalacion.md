@@ -5,14 +5,15 @@ Instalación de un clic del binario `perfeckcode` desde los releases publicados 
 (published por `.github/workflows/release.yml` en cada tag `v*`). **No requiere Go**:
 el binario ya viene compilado para su sistema operativo y arquitectura.
 
-> **Estado del release (honesto):** existe el release `v0.1.0`, con los
-> archives de las cuatro plataformas (`darwin`/`linux` × `amd64`/`arm64`) más
-> `checksums.txt`. `install.sh` e `install.ps1` fueron ejercitados contra ese
-> release real: descarga, verificación SHA-256 contra `checksums.txt` e
-> instalación en `~/.local/bin` y `%LOCALAPPDATA%\PerfeckCode\bin`; el binario
-> instalado reporta `perfeckcode 0.1.0`. La attestation de provenance de
-> `v0.1.0` fue verificada con `gh attestation verify` y liga los artefactos al
-> workflow de release de este repositorio en el commit `f965107`. Los artefactos de release se verifican por SHA-256 contra
+> **Estado del release (honesto):** el primer release, `v0.1.0`, se publicó
+> con los archives de las cuatro plataformas (`darwin`/`linux` ×
+> `amd64`/`arm64`) más `checksums.txt`. `install.sh` e `install.ps1` fueron
+> ejercitados contra ese release real: descarga, verificación SHA-256 contra
+> `checksums.txt` e instalación en `~/.local/bin` y
+> `%LOCALAPPDATA%\PerfeckCode\bin`; el binario instalado reportó
+> `perfeckcode 0.1.0`. La attestation de provenance de `v0.1.0` fue verificada
+> con `gh attestation verify` y liga los artefactos al workflow de release de
+> este repositorio en el commit `f965107`. Los artefactos de release se verifican por SHA-256 contra
 > `checksums.txt` (detecta descargas corruptas) y llevan además una **attestation
 > de build provenance** (estándar SLSA, firmada por GitHub vía OIDC desde el
 > propio `release.yml`; sin clave privada ni secreto que rotar) que prueba qué
@@ -79,8 +80,8 @@ siguen aceptándose con un aviso).
 ## 3. Homebrew
 
 El tap está publicado: `tontojil/homebrew-perfeckcode` sirve `Formula/perfeckcode.rb`
-desde `main` (versión `0.1.0`, con los cuatro digests verificados contra el
-`checksums.txt` del release). La fuente de la fórmula vive en
+desde `main` (la versión y los digests de la fórmula siguen al último release
+publicado y se verifican contra su `checksums.txt`). La fuente de la fórmula vive en
 `packaging/homebrew/perfeckcode.rb`, con el procedimiento de relleno y de
 publicación en su `packaging/homebrew/README.md`.
 
@@ -93,7 +94,7 @@ brew install perfeckcode
 
 Nota honesta: este repositorio no puede ejecutar `brew` (Windows), así que lo
 verificado aquí es que los cuatro digests de la fórmula coinciden con el
-`checksums.txt` de `v0.1.0` y que la fórmula está publicada; no se observó un
+`checksums.txt` del release correspondiente y que la fórmula está publicada; no se observó un
 `brew install` desde este repositorio.
 
 `brew install` deja solo el binario en el `PATH`: después hay que ejecutar
