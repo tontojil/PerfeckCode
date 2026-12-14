@@ -2,10 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/tontojil/PerfeckCode/blob/main/contracts/manifest.schema.json",
   "title": "PerfeckCode content counts contract",
-  "description": "Conteos del contenido embebido. catalog_test.go verifica manifiesto, schema y embed.",
+  "description": "Conteos del contenido embebido. catalog_test.go verifica manifiesto, schema y embed. version es la fuente única de la versión del release.",
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "version",
     "agents_v1",
     "agents_v2",
     "agents_claude",
@@ -23,6 +24,7 @@
   ],
   "properties": {
     "description": { "type": "string" },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
     "agents_v1": { "type": "integer", "minimum": 0 },
     "agents_v2": { "type": "integer", "minimum": 0 },
     "agents_claude": { "type": "integer", "minimum": 0 },

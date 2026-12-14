@@ -43,6 +43,26 @@ func loadManifestContract(t *testing.T) map[string]float64 {
 	return contract
 }
 
+// contractVersion lee el campo "version" de contracts/manifest.json: la
+// única fuente de la versión del release. Todo manifiesto de plugin y la
+// fórmula Homebrew se comparan contra este valor en lugar de un literal.
+func contractVersion(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(manifestsRoot(t), "contracts", "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	v, ok := m["version"].(string)
+	if !ok || v == "" {
+		t.Fatal("contracts/manifest.json: falta el campo \"version\" (string): es la única fuente de la versión del release")
+	}
+	return v
+}
+
 // pluginManifests descubre todo manifiesto plugin.json presente en un
 // directorio de primer nivel de la raíz del repo (p. ej. .claude-plugin/,
 // .antigravity-plugin/).
@@ -268,9 +288,10 @@ func countTopLevelMd(root, rel string) (int, error) {
 	return n, nil
 }
 
-// TestPluginManifestVersions verifica que los manifiestos no vuelvan a
-// declarar una versión que no corresponde a un release publicado.
+// TestPluginManifestVersions verifica que cada manifiesto de plugin declare
+// la misma versión que contracts/manifest.json (fuente única del release).
 func TestPluginManifestVersions(t *testing.T) {
+	want := contractVersion(t)
 	for _, path := range pluginManifests(t) {
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -281,14 +302,16 @@ func TestPluginManifestVersions(t *testing.T) {
 			t.Fatal(err)
 		}
 		v, _ := doc["version"].(string)
-		if v != "0.1.0" {
-			t.Errorf("%s: version %q, want \"0.1.0\" (el release publicado)", path, v)
+		if v != want {
+			t.Errorf("%s: version %q, want %q (contracts/manifest.json)", path, v, want)
 		}
 	}
 }
 
-// TestClaudeMarketplaceVersion verifica el plugin listado en marketplace.json.
+// TestClaudeMarketplaceVersion verifica que el plugin listado en
+// marketplace.json declare la misma versión que contracts/manifest.json.
 func TestClaudeMarketplaceVersion(t *testing.T) {
+	want := contractVersion(t)
 	path := filepath.Join(manifestsRoot(t), ".claude-plugin", "marketplace.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -308,7 +331,46 @@ func TestClaudeMarketplaceVersion(t *testing.T) {
 	if len(doc.Plugins) == 0 {
 		t.Skip("marketplace.json lists no plugins")
 	}
-	if doc.Plugins[0].Version != "0.1.0" {
-		t.Errorf("%s: plugin version %q, want \"0.1.0\"", path, doc.Plugins[0].Version)
+	if doc.Plugins[0].Version != want {
+		t.Errorf("%s: plugin version %q, want %q (contracts/manifest.json)", path, doc.Plugins[0].Version, want)
+	}
+}
+
+// TestHomebrewFormulaVersion verifica que la fórmula Homebrew declare la
+// misma versión que contracts/manifest.json.
+func TestHomebrewFormulaVersion(t *testing.T) {
+	want := contractVersion(t)
+	path := filepath.Join(manifestsRoot(t), "packaging", "homebrew", "perfeckcode.rb")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	re := regexp.MustCompile(`(?m)^\s*version\s+"([^"]+)"`)
+	m := re.FindStringSubmatch(string(raw))
+	if m == nil {
+		t.Fatalf("%s: no se encontró el campo version", path)
+	}
+	if m[1] != want {
+		t.Errorf("%s: formula version %q, want %q (contracts/manifest.json)", path, m[1], want)
+	}
+}
+
+// TestOpenCodeV2PluginVersion verifica que el package.json del plugin UI de
+// opencode v2 declare la misma versión que contracts/manifest.json.
+func TestOpenCodeV2PluginVersion(t *testing.T) {
+	want := contractVersion(t)
+	path := filepath.Join(manifestsRoot(t), "internal", "assets", "opencode", "v2", "plugins", "perfeckcode", "package.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Version != want {
+		t.Errorf("%s: package.json version %q, want %q (contracts/manifest.json)", path, doc.Version, want)
 	}
 }
