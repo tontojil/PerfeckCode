@@ -1,6 +1,6 @@
 # Contributing to PerfeckCode
 
-PerfeckCode es un binario Go (`perfeckcode`) que instala agentes, skills y reglas para opencode y Claude Code desde assets embebidos (`internal/assets/`), organizado como gentle-ai pero con el contenido propio de PerfeckCode (34 agentes por perfil, 106+24 skills, perfiles V1/V2, OCR).
+PerfeckCode es un binario Go (`perfeckcode`) que instala agentes, skills y reglas para opencode y Claude Code desde assets embebidos (`internal/assets/`), organizado como gentle-ai pero con el contenido propio de PerfeckCode (agentes por perfil, skills base y contrib, perfiles V1/V2, OCR; conteos en `contracts/manifest.json`).
 
 ## Ramas: main es producción, develop es desarrollo
 
@@ -34,6 +34,7 @@ En Windows, los equivalentes sin binario siguen en `internal/assets/claude/scrip
 | Contenido instalable | `internal/assets/` (única fuente; nada instalable en la raíz) |
 | Contrato de conteos | `contracts/manifest.json` (espeja `catalog.Expected`) |
 | Docs | `docs/` (`architecture.md`, `quickstart.md`) |
+| Tooling del repo | `scripts/` (corrible por cualquiera, p.ej. `test-installers.sh`); `.github/scripts/` (conectado solo a CI, p.ej. `test-hooks.sh`) |
 | CI | `.github/workflows/ci.yml` (Go + bun), `ci-verify.yml` (sintaxis/reglas), `ocr-review.yml`, `release.yml` (tag `v*`) |
 | Gobernanza | `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`, `renovate.json`, `AI_POLICY.md`, `docs/decisions/` |
 
