@@ -39,3 +39,26 @@ cd internal/assets/opencode/v2 && bun test
 La arquitectura completa está en `docs/architecture.md`.
 
 Índice de skills instalables: `internal/assets/skill-registry.md`.
+
+## Herramientas CLI (innegociable)
+
+Use herramientas CLI modernas; nunca retroceda a los defaults de Unix. En Windows se instalan con `scoop install <tool>` o `winget install <tool>`; los binarios en `~/bin/` van al PATH via `.bashrc`.
+
+- Navegación y búsqueda: `zoxide` (`z <dir>`) en vez de `cd`; `fd` en vez de `find` (gitignore-aware); `fzf` para búsqueda difusa (Ctrl+R historial, Alt+C dirs); `bat` en vez de `cat`; `rg` en vez de `grep` (gitignore-aware, `rg -l`, `rg --json`); `sd` en vez de `sed`; `jq` para JSON.
+- Git y GitHub: `gh` para PRs, issues y API; `delta` como pager de diffs; `lazygit` para staging y rebase interactivos.
+- Entornos: `uv` en vez de `pip`; `bun` en vez de `node`/`npm` (los tests del perfil V2 corren con bun); `scoop` como gestor de paquetes en Windows.
+- CI: `actionlint` para validar los workflows de GitHub Actions.
+- `ffmpeg`, `imagemagick` y `helm` no forman parte del flujo de este repositorio: solo si la tarea los pide.
+
+## Disciplina de arranque
+
+1. Si `HANDOFF.md` existe, el hook `SessionStart` lo inyecta y lo archiva como `HANDOFF.md.archived`; si el hook no corrió, léalo a mano.
+2. Antes de codificar, revisa `internal/assets/claude/rules/common/*.md` y `internal/assets/claude/rules/npm-security.md`: son la fuente de las reglas que se instalan en `~/.claude/rules/`.
+3. El `CLAUDE.md` de la raíz es un symlink a este archivo: no hay capa de proyecto aparte que mantener.
+4. Consulta `internal/assets/skill-registry.md` antes de agregar o tocar skills.
+
+## Orquestación de agentes
+
+Los agentes se auto-documentan en `internal/assets/claude/agents/<name>.md` (instalados en `~/.claude/agents/`). Triggers de ingeniería útiles trabajando en este repositorio: bugs y tests fallando → `depurador`; revisión de PR y calidad de código → `revisor-codigo` (con `auditor-seguridad` en paralelo); secretos, permisos y superficie de ataque → `auditor-seguridad` / `cazador-vulnerabilidades`; feature o cambio de arquitectura → `arquitecto-backend`; tests E2E, TDD y regresiones → `ingeniero-calidad-qa`; docs, README y ADR → `redactor-tecnico`; CI/CD y GitHub Actions → `ingeniero-despliegue`.
+
+Los triggers de negocio (CEO, CFO, marketing, ventas, RRHH) y el flujo SDD describen el comportamiento del producto instalado, no el trabajo en este repositorio: no se duplican aquí. Tareas triviales van inline. Máximo 4 agentes en paralelo para no editar los mismos archivos; si un fix falla 2 veces, pare y pida reset.

@@ -81,7 +81,7 @@ El detalle del flujo (capturar, reproducir, aislar, probar, corregir) esta defin
 
 | Parte | Contenido |
 |---|---|
-| Binario `perfeckcode` | CLI en Go (`cmd/perfeckcode`, `internal/`): `install`, `doctor`/`verify`, `uninstall`. Assets embebidos con `go:embed` desde `internal/assets/`; `install.ps1`/`install.sh` solo lo compilan y delegan |
+| Binario `perfeckcode` | CLI en Go (`cmd/perfeckcode`, `internal/`): `install`, `doctor`/`verify`, `uninstall`, `upgrade`, `backups`. Assets embebidos con `go:embed` desde `internal/assets/`; `install.ps1`/`install.sh` solo lo compilan y delegan |
 | 34 agentes por perfil opencode | 33 especialistas con @ mas el primario (V1 `tonto-jil`, V2 `perfeck`), en `internal/assets/opencode/v1/agents` y `internal/assets/opencode/v2/agents`. Incluye `@orquestador-gemini` para delegar a Antigravity |
 | 34 agentes en Claude Code | Mismos 34 especialistas en `internal/assets/claude/agents/` |
 | Codex | `~/.codex/AGENTS.md` global + 34 agentes custom TOML en `~/.codex/agents/` (generados desde los agentes fuente por `codex/tools/gen-agents.mjs`) + skills en `~/.codex/skills/` + `config.toml` MCP solo si no existe |
@@ -122,7 +122,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 Si Windows bloquea el script, esa linea lo permite solo para esta ejecucion, sin cambiar nada permanente.
 
-Por defecto se instala la configuracion V1 (opencode actual). Para la configuracion V2 (OpenCode 2.0), use `install.ps1 -Version V2`; ver `internal/assets/opencode/v2/README.md`.
+Por defecto se instala la configuracion V1 (opencode actual). Para la configuracion V2 (OpenCode 2.0), use `install.ps1 -V2` (`-Version` ya no elige el perfil, sino la version del release); ver `internal/assets/opencode/v2/README.md`.
 
 Con el binario ya compilado (desde Releases o `go build -o perfeckcode ./cmd/perfeckcode`):
 
@@ -215,7 +215,7 @@ Donde vive la verdad:
 PerfeckCode/
 ├── cmd/perfeckcode/        # main.go minimo (patron gentle-ai): delega en internal/app
 ├── internal/
-│   ├── app/                # despacho de comandos: install, doctor, verify, uninstall
+│   ├── app/                # despacho de comandos: install, doctor, verify, uninstall, upgrade, backups
 │   ├── assets/             # UNICA fuente instalable, embebida con go:embed
 │   │   ├── claude/         # agentes, comandos, hooks, rules (common + raíz), templates, output-styles, scripts
 │   │   ├── codex/          # AGENTS.md global, agents/*.toml generados, config.toml MCP, tools/gen-agents.mjs
@@ -228,7 +228,9 @@ PerfeckCode/
 │   ├── catalog/            # mapeo declarativo fuente -> destino + ExpectedCounts
 │   ├── installer/          # install con respaldo .backup-*; settings.json jamas se sobrescribe
 │   ├── doctor/             # verify de conteos del embed e instalacion
-│   └── uninstall/          # retiro reversible a .uninstall-* (o --delete)
+│   ├── finding/            # schema, dedup, scoring y votacion de hallazgos
+│   ├── uninstall/          # retiro reversible a .uninstall-* (o --delete)
+│   └── upgrade/            # actualizacion del binario desde GitHub Releases
 ├── contracts/              # manifest.json: contrato de conteos (lo verifica catalog_test.go)
 ├── evals/                  # evals de enrutamiento de skills (skills-routing.json, validado en CI)
 ├── docs/                   # architecture.md, quickstart.md, FLUJO-TRABAJO.md, security_rules.md, portabilidad-cli.md, evals.md, opencode-theming.md, decisions/, notas V2
@@ -237,8 +239,8 @@ PerfeckCode/
 ├── .goreleaser.yaml        # releases del binario perfeckcode
 ├── CONTRIBUTING.md         # como contribuir: feature -> develop -> main
 ├── AI_POLICY.md            # politica de contribuciones asistidas por IA
-├── CLAUDE.md               # instrucciones globales
-├── install.ps1             # wrapper Windows: compila el binario y ejecuta install (-Version V1|V2)
+├── CLAUDE.md               # symlink a AGENTS.md (instrucciones del repo)
+├── install.ps1             # wrapper Windows: compila el binario y ejecuta install (-V2 elige el perfil; -Version elige la version del release)
 ├── install.sh              # wrapper macOS/Linux (bash install.sh [--v2])
 └── LICENSE                 # MIT
 ```
