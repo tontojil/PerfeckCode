@@ -2,10 +2,11 @@
 
 Esta carpeta guarda la fórmula Homebrew del binario `perfeckcode`. `version` y
 los cuatro `sha256` se actualizan a mano en cada release, tomando los digests
-del `checksums.txt` del release (procedimiento abajo). La fórmula del tap vive
-en `packaging/homebrew/perfeckcode.rb`; publicarla en el tap
-`tontojil/homebrew-perfeckcode` es lo que habilita
-`brew install <tap>/perfeckcode`.
+del `checksums.txt` del release (procedimiento abajo). El tap está publicado:
+[`tontojil/homebrew-perfeckcode`](https://github.com/tontojil/homebrew-perfeckcode)
+sirve `Formula/perfeckcode.rb` desde su rama `main`, y eso es lo que habilita
+`brew install tontojil/perfeckcode/perfeckcode`. La copia fuente en
+`packaging/homebrew/perfeckcode.rb` es la que se rellena y luego se publica.
 
 ## Contrato de artefactos que la fórmula consume
 
@@ -40,10 +41,11 @@ mismo cambio.
 
 ## Cómo actualizar el tap
 
-1. Crear el repositorio del tap si no existe: `tontojil/homebrew-perfeckcode`
-   (nombre exacto; el prefijo `homebrew-` es obligatorio para Homebrew).
-2. Copiar la fórmula rellenada como `Formula/perfeckcode.rb` en ese repo y
-   commitear.
+1. El repositorio del tap ya existe: `tontojil/homebrew-perfeckcode`
+   (nombre exacto; el prefijo `homebrew-` es obligatorio para Homebrew), con
+   la fórmula vigente en `Formula/perfeckcode.rb` de `main`.
+2. El procedimiento por release termina copiando la fórmula rellenada en ese
+   repo, en `Formula/perfeckcode.rb`, y commiteando.
 3. Validar antes de push (si hay Homebrew disponible):
 
    ```bash
@@ -55,7 +57,7 @@ Para actualizar a una versión nueva repetir el relleno (sección anterior) y
 subir el commit al tap. No es necesario borrar la fórmula anterior: Homebrew
 resuelve por `version` del archivo vigente en `main`.
 
-## Comandos finales para el usuario (vía tap)
+## Comandos para el usuario (vía tap)
 
 ```bash
 # Instalación
@@ -76,3 +78,9 @@ brew upgrade tontojil/perfeckcode/perfeckcode
   dependencias del sistema.
 - Sin firma/notarización: GoReleaser no firma artefactos (no hay claves); la
   integridad va por `checksums.txt`.
+- Honestidad sobre la validación: este repositorio no puede ejecutar `brew`
+  (Windows), así que lo verificado de la fórmula publicada (`v0.1.0`) es que
+  sus cuatro digests coinciden con el `checksums.txt` del release y que el
+  archivo está servido desde `main`; no se observó un `brew install` desde
+  aquí. La validación con `brew audit`/`brew test` queda para quien tenga
+  Homebrew disponible.
