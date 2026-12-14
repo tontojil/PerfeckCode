@@ -78,9 +78,15 @@ brew upgrade tontojil/perfeckcode/perfeckcode
   dependencias del sistema.
 - Sin firma/notarización: GoReleaser no firma artefactos (no hay claves); la
   integridad va por `checksums.txt`.
-- Honestidad sobre la validación: este repositorio no puede ejecutar `brew`
-  (Windows), así que lo verificado de la fórmula publicada (`v0.1.0`) es que
-  sus cuatro digests coinciden con el `checksums.txt` del release y que el
-  archivo está servido desde `main`; no se observó un `brew install` desde
-  aquí. La validación con `brew audit`/`brew test` queda para quien tenga
-  Homebrew disponible.
+- Validación por CI: el job `homebrew` de `.github/workflows/ci.yml`
+  ejecuta la fórmula en `macos-latest` (Homebrew preinstalado) en cada
+  PR/push a develop/main: crea un tap local dentro del runner con la copia
+  de este directorio, corre `brew audit --strict --formula`, verifica los
+  cuatro digests contra el `checksums.txt` del release fijado (descarga los
+  cuatro assets y los hashea), hace `brew install` + `perfeckcode version`
+  y `brew test`. El job falla si la fórmula y el release publicado se
+  desalinean (404, digest distinto, versión sin release): ese es su
+  objetivo, y no se elimina para ponerlo verde. En el runner (arm64) el
+  camino nativo de `brew install` es `darwin_arm64`; los otros tres digests
+  se prueban por descarga+hash, no con `brew install`. Este repositorio
+  sigue sin poder ejecutar `brew` localmente (Windows).

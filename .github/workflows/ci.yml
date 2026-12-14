@@ -105,3 +105,95 @@ jobs:
       - name: Bun test V2
         working-directory: internal/assets/opencode/v2
         run: bun test tests
+
+  homebrew:
+    name: Homebrew (fórmula vs release publicado)
+    # ATENCIÓN A QUIEN MANTENGA ESTE JOB: la fórmula packaging/homebrew/
+    # perfeckcode.rb fija `version` y cuatro `sha256` de un release PUBLICADO.
+    # Este job falla si la fórmula y el release se desalinean (404 en un asset,
+    # digest distinto, versión sin release). Ese es el objetivo del job, no un
+    # efecto secundario que haya que "arreglar" borrándolo: este repositorio
+    # desarrolla en Windows, donde no existe Homebrew, y aquí no hay Docker,
+    # así que CI en macOS es el único lugar donde la fórmula se ejecuta de
+    # verdad. Si va en rojo, corregir la fórmula o el release; nunca eliminar
+    # este job para ponerlo verde.
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tap local con la fórmula del repo
+        shell: bash
+        run: |
+          # Tap local DENTRO del runner: no se publica nada y no se usan
+          # secretos. Homebrew exige <owner>/homebrew-<repo> y Formula/ dentro.
+          TAP="$(brew --repository)/Library/Taps/tontojil/homebrew-perfeckcode"
+          mkdir -p "$TAP/Formula"
+          cp packaging/homebrew/perfeckcode.rb "$TAP/Formula/perfeckcode.rb"
+          # Repo git mínimo: algunos chequeos de tap de Homebrew esperan uno.
+          # (Commit dentro del tap del runner, no en este repositorio.)
+          git -C "$TAP" init -q
+          git -C "$TAP" add Formula/perfeckcode.rb
+          git -C "$TAP" -c user.email=ci@local -c user.name=CI commit -qm "fórmula del repo para CI"
+      - name: brew audit --strict
+        shell: bash
+        run: |
+          # Sin exclusiones: no se tolera ningún hallazgo con `|| true`.
+          # Hoy no hay ningún check excluido; si un check de estilo de
+          # Homebrew marca algo genuinamente nuestro, se corrige en la
+          # fórmula, y si algún día hay que excluir un check concreto, se
+          # documenta aquí su motivo exacto.
+          # El chequeo de versión contra el último release de GitHub es
+          # deseado: si se publica un release nuevo sin rellenar la fórmula,
+          # este paso va en rojo.
+          brew audit --strict --formula tontojil/perfeckcode/perfeckcode
+      - name: Digests de la fórmula vs checksums.txt del release
+        shell: bash
+        run: |
+          # En el runner (arm64) el camino nativo de `brew install` solo
+          # prueba el digest de darwin_arm64; aquí se prueban los cuatro:
+          # se descargan el checksums.txt y los cuatro assets del release
+          # fijado y se exige, para cada asset, que el hash calculado ==
+          # checksums.txt == digest fijado en la fórmula. curl -fsSL hace
+          # que un 404 (release sin asset o versión desalineada) falle el
+          # job; el test explícito hace que un digest desalineado también.
+          FORMULA="packaging/homebrew/perfeckcode.rb"
+          VER="$(grep -E '^  version "' "$FORMULA" | sed 's/.*"\(.*\)"/\1/')"
+          BASE="https://github.com/tontojil/perfeckcode/releases/download/v${VER}"
+          TMP="$(mktemp -d)"
+          # El par (asset, digest) sale de la propia fórmula: los nombres
+          # solo de las líneas url (los comentarios mencionan assets y no
+          # cuentan) y los digests de las líneas sha256, que están en el
+          # mismo orden; paste los empareja 1:1.
+          grep 'url "' "$FORMULA" | grep -oE 'perfeckcode_[a-z0-9]+_[a-z0-9]+\.tar\.gz' > "$TMP/assets.txt"
+          grep 'sha256 "' "$FORMULA" | grep -oE '[a-f0-9]{64}' > "$TMP/digests.txt"
+          paste "$TMP/assets.txt" "$TMP/digests.txt" > "$TMP/pairs.txt"
+          test "$(wc -l < "$TMP/pairs.txt")" -eq 4 || { echo "::error::La fórmula no tiene 4 pares url/sha256 alineados"; exit 1; }
+          curl -fsSL "$BASE/checksums.txt" -o "$TMP/checksums.txt"
+          while read -r ASSET DIGEST; do
+            curl -fsSL "$BASE/$ASSET" -o "$TMP/$ASSET"
+            ACTUAL="$(shasum -a 256 "$TMP/$ASSET" | cut -d' ' -f1)"
+            EN_TXT="$(awk -v n="$ASSET" '$2 == n {print $1}' "$TMP/checksums.txt")"
+            if [ "$ACTUAL" != "$DIGEST" ] || [ "$EN_TXT" != "$DIGEST" ]; then
+              echo "::error::Digest desalineado para $ASSET (fórmula=$DIGEST, checksums.txt=$EN_TXT, calculado=$ACTUAL)"
+              exit 1
+            fi
+            echo "$ASSET: OK ($ACTUAL)"
+          done < "$TMP/pairs.txt"
+      - name: brew install + version
+        shell: bash
+        run: |
+          # El asset es un tar.gz con el binario precompilado: no hay nada
+          # que construir, así que `brew install` a secas es el camino real.
+          # Descarga del asset y verificación del digest por parte de
+          # Homebrew: un 404 o digest inválido falla aquí.
+          VER="$(grep -E '^  version "' packaging/homebrew/perfeckcode.rb | sed 's/.*"\(.*\)"/\1/')"
+          brew install tontojil/perfeckcode/perfeckcode
+          OUT="$(perfeckcode version)"
+          echo "$OUT"
+          case "$OUT" in
+            *"perfeckcode $VER"*) echo "La versión instalada coincide con la fórmula ($VER)";;
+            *) echo "::error::La versión instalada no coincide con la de la fórmula ($VER): $OUT"; exit 1;;
+          esac
+      - name: brew test
+        shell: bash
+        run: brew test tontojil/perfeckcode/perfeckcode
