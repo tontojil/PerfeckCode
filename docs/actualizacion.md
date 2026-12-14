@@ -100,6 +100,17 @@ nada, y muestra el comando exacto a usar en su lugar:
   (macOS/Linux) o `install.ps1` (Windows) desde una copia actualizada del
   repositorio.
 
+### Vía Homebrew
+
+Si instaló con el tap `tontojil/homebrew-perfeckcode`, la actualización es
+`brew upgrade perfeckcode`. Tenga en cuenta una propiedad real de los taps:
+Homebrew solo ve una versión nueva cuando la fórmula del tap cambia su campo
+`version` — publicar el release en GitHub no basta. Hay que rellenar
+`packaging/homebrew/perfeckcode.rb` con la versión y los digests nuevos y
+copiarla a `Formula/perfeckcode.rb` del tap (procedimiento en
+`packaging/homebrew/README.md`); hasta entonces, `brew upgrade` repite la
+versión que ya tiene.
+
 ## Copia de seguridad y reversión
 
 La reversión manual es simple: renombrar la copia

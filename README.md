@@ -169,7 +169,7 @@ Para V2 (OpenCode 2.0): `./install.sh --v2`.
 
 | Necesita | Vía | Documento |
 |---|---|---|
-| Instalar el binario `perfeckcode` desde un release | `curl` en macOS/Linux, PowerShell en Windows o la plantilla Homebrew; `--from-source` si prefiere compilar | [docs/instalacion.md](docs/instalacion.md) |
+| Instalar el binario `perfeckcode` desde un release | `curl` en macOS/Linux, PowerShell en Windows, el tap Homebrew (`brew install tontojil/perfeckcode/perfeckcode`) o `--from-source` si prefiere compilar | [docs/instalacion.md](docs/instalacion.md) |
 | Actualizar un binario ya instalado | `perfeckcode upgrade` (descarga, verifica SHA-256 y reemplaza en forma atómica) | [docs/actualizacion.md](docs/actualizacion.md) |
 | Qué se integró de Ponytail, EGM y Caveman (y qué se rechazó, y por qué) | Evaluación honesta de herramientas de terceros | [docs/evaluacion-herramientas.md](docs/evaluacion-herramientas.md) |
 
@@ -177,7 +177,7 @@ Los artefactos de release se verifican por suma SHA-256 contra `checksums.txt`; 
 
 `perfeckcode upgrade` usa ese mismo release para actualizar el binario en marcha (ver [docs/actualizacion.md](docs/actualizacion.md)).
 
-La fórmula del tap Homebrew vive en `packaging/homebrew/perfeckcode.rb`, con la versión y los digests reales de `v0.1.0`; instalar vía Homebrew requiere publicar la fórmula en el tap `tontojil/homebrew-perfeckcode`.
+La fórmula Homebrew está publicada en el tap [`tontojil/homebrew-perfeckcode`](https://github.com/tontojil/homebrew-perfeckcode) (versión `0.1.0`, digests verificados contra el `checksums.txt` del release): se instala con `brew install tontojil/perfeckcode/perfeckcode`, y después `perfeckcode install` aplica los assets a los clientes.
 
 ## Servidores MCP: encendido bajo demanda
 
