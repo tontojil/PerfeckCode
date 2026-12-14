@@ -100,6 +100,56 @@ verificado aquí es que los cuatro digests de la fórmula coinciden con el
 `perfeckcode install --version v1|v2` para copiar los assets a los clientes
 (skills, agentes, hooks, configuraciones), igual que con las vías 1 y 2.
 
+## 4. Canal plugin del CLI (verificado)
+
+Los tres CLIs tienen un canal plugin que instala el roster sin pasar por el
+binario `perfeckcode`. Los comandos siguientes fueron ejercitados de verdad
+contra este repositorio (no es documentación aspiracional):
+
+**Claude Code** — el marketplace vive en `.claude-plugin/marketplace.json` y el
+plugin en `.claude-plugin/plugin.json`, que declara rutas del embed
+(`internal/assets/skills`, agentes y comandos de `internal/assets/claude/`):
+
+```bash
+git clone https://github.com/tontojil/PerfeckCode && cd PerfeckCode
+claude plugin marketplace add ./   # con "./", no con "." (ese formato lo rechaza)
+claude plugin install perfeckcode@perfeckcode
+claude plugin details perfeckcode  # inventario de componentes y costo proyectado
+```
+
+**Antigravity (agy)** — el plugin vive en `.antigravity-plugin/` y el loader de
+agy descubre los componentes **por convención de directorios**, no por campos
+del manifiesto: `agents/*.md`, `rules/*.md` (con frontmatter `trigger:
+always_on` en la copia del plugin) y `mcp_config.json`. El manifiesto solo
+aporta metadatos:
+
+```bash
+git clone https://github.com/tontojil/PerfeckCode && cd PerfeckCode
+agy plugin install .antigravity-plugin   # instala agentes, reglas y MCP
+```
+
+Dos advertencias medidas: **no** ejecute `agy plugin install .` desde la raíz
+del repo (copia el árbol entero, más de 1 GB, sin `plugin.json` en su raíz), y
+`agy plugin validate .antigravity-plugin` sobre el directorio fuente (con
+nombre punto) cuenta 0 componentes porque el loader lee los dot-dirs como
+solo-manifiesto; valide la copia instalada en
+`~/.gemini/config/plugins/perfeckcode`, que ahí sí reporta los componentes.
+
+**Codex** — el flujo probado de `codex plugin` consume el mismo
+`.claude-plugin/marketplace.json`:
+
+```bash
+git clone https://github.com/tontojil/PerfeckCode && cd PerfeckCode
+codex plugin marketplace add .
+codex plugin add perfeckcode@perfeckcode
+codex plugin list
+```
+
+**Qué cubre cada canal:** el canal plugin instala skills, agentes, reglas y
+servidores MCP del embed; **no** cablea los 6 hooks ni toca `settings.json`.
+Esos los instala únicamente `perfeckcode install` (vías 1-3), que además copia
+el roster a opencode v1/v2, clientes que no tienen canal plugin.
+
 ## Dry-run
 
 `bash install.sh --dry-run` / `install.ps1 -DryRun` muestran qué release resolvería,

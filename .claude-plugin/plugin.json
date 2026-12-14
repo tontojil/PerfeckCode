@@ -1,7 +1,7 @@
 {
   "name": "perfeckcode",
   "description": "Equipo de agentes especialistas, skills por tarea y reglas de verificacion para Claude Code (mismo contenido que instala el binario perfeckcode).",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "author": {
     "name": "tontojil",
     "url": "https://github.com/tontojil"
