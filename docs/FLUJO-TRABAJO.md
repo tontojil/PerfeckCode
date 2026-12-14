@@ -31,12 +31,12 @@ Instrucciones para seguir mejorando PerfeckCode en cualquier sesión nueva.
 ## 3. Al crear skills o agentes
 
 - Skill: carpeta `internal/assets/skills/<nombre>/SKILL.md` con frontmatter `name` + `description` con tildes y triggers entre paréntesis.
-- Agente: base completa en `internal/assets/claude/agents/<nombre>.md` con frontmatter **Claude Code real** (`name` == archivo, `description`, `tools` derivadas de los permisos del agente —Read/Grep/Glob base + Edit/Write/Bash/WebFetch/WebSearch/Skill según permiso— y `skills` precargadas desde su sección «## Skills»; el modelo hereda el de la sesión) + wrapper en `internal/assets/opencode/v1/agents/<nombre>.md` y `internal/assets/opencode/v2/agents/<nombre>.md` con frontmatter opencode (`mode`/`permission`). Tras editar la base: regenerar Codex/Antigravity con `node internal/assets/codex/tools/gen-agents.mjs`.
+- Agente: base completa en `internal/assets/claude/agents/<nombre>.md` con frontmatter **Claude Code real** (`name` == archivo, `description`, `tools` derivadas de los permisos del agente, Read/Grep/Glob base + Edit/Write/Bash/WebFetch/WebSearch/Skill según permiso, y `skills` precargadas desde su sección "## Skills"; el modelo hereda el de la sesión) + wrapper en `internal/assets/opencode/v1/agents/<nombre>.md` y `internal/assets/opencode/v2/agents/<nombre>.md` con frontmatter opencode (`mode`/`permission`). Tras editar la base: regenerar Codex/Antigravity con `node internal/assets/codex/tools/gen-agents.mjs`.
 - Registrar: fila en `internal/assets/skill-registry.md` + total, fila con ejemplo en los `AGENTS.md` de cada perfil, y conteos en `README.md` + `contracts/manifest.json` + `catalog.Expected`.
 
 ## 4. Igualar instalado
 
-- V1 su PC: `perfeckcode install --version v1` (o `.\install.ps1 -Version V1`, que compila el binario). Respalda con `.backup-*`, nunca toca `settings.json`.
+- V1 su PC: `perfeckcode install --version v1`. En Windows puede usar `.\install.ps1`, que descarga el binario del release y delega en `perfeckcode install` (compila solo con `-FromSource`); el perfil V2 se elige con `-V2` y la version del release con `-Version vX.Y.Z`. Historia: `-Version V1|V2` elegía el perfil; el shim de compatibilidad de `install.ps1` aún lo acepta con un aviso, pero no lo use. Respalda con `.backup-*`, nunca toca `settings.json`.
 - V2 otras personas: `perfeckcode install --version v2`.
 - Para volver atrás: `perfeckcode uninstall` (mueve a `.uninstall-*` reversible; `--delete` borra).
 
@@ -46,7 +46,7 @@ Instrucciones para seguir mejorando PerfeckCode en cualquier sesión nueva.
 go test ./...; go vet ./...                       # binario y catálogo
 perfeckcode verify                                # conteos del embed
 powershell -ExecutionPolicy Bypass -File internal/assets/claude/scripts/doctor.ps1
-bun test internal/assets/opencode/v2/tests        # perfil V2 (en Linux/WSL para los asserts POSIX)
+cd internal/assets/opencode/v2; bun install --frozen-lockfile; bun test tests   # perfil V2 (en Linux/WSL para los asserts POSIX)
 (Get-ChildItem .\internal\assets\opencode\v1\agents).Count   # = instalado en ~/.config/opencode/agents
 (Get-ChildItem .\internal\assets\claude\agents).Count        # = instalado en ~/.claude/agents
 opencode agent list                               # exit 0, sin errores

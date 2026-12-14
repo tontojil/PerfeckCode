@@ -5,7 +5,7 @@ PerfeckCode acepta contribuciones asistidas por IA, pero el humano que las enví
 ## Responsabilidad humana
 
 - Quien abre la PR debe entender el cambio completo y poder explicarlo: qué hace, por qué, y qué riesgos tiene.
-- Toda afirmación técnica en la PR («los tests pasan», «está verificado») exige evidencia fresca: comando corrido y salida visible en esta sesión.
+- Toda afirmación técnica en la PR ("los tests pasan", "está verificado") exige evidencia fresca: comando corrido y salida visible en esta sesión.
 
 ## Revelación
 
@@ -15,7 +15,7 @@ PerfeckCode acepta contribuciones asistidas por IA, pero el humano que las enví
 ## Revisión y atribución
 
 - Nada de huella de IA en commits: sin `Co-Authored-By` ni variantes (el hook PreToolUse `validate-safe-ops` bloquea el comando `git commit` que la contenga; `--no-verify` está prohibido).
-- La primera pasada es determinista y barata (`ci-verify.yml` + OCR sobre el diff); el juicio final es del revisor. «OCR sin hallazgos» nunca es aprobación de merge.
+- La primera pasada es determinista y barata (`ci-verify.yml` + OCR sobre el diff); el juicio final es del revisor. "OCR sin hallazgos" nunca es aprobación de merge.
 
 ## Calidad de la entrega
 
@@ -26,4 +26,4 @@ PerfeckCode acepta contribuciones asistidas por IA, pero el humano que las enví
 ## Enforcement
 
 - Una PR sin verificación ejecutable, fuera de alcance o con secretos se cierra sin merge.
-- Reincidir en «listo» sin evidencia puede derivar en rechazo de futuras contribuciones asistidas.
+- Reincidir en "listo" sin evidencia puede derivar en rechazo de futuras contribuciones asistidas.

@@ -1,4 +1,4 @@
-# Política de seguridad — PerfeckCode
+# Política de seguridad - PerfeckCode
 
 ## Superficie que importa
 
@@ -27,7 +27,7 @@ Solo el **último release publicado** recibe soporte de seguridad. No hay backpo
 ## Qué está verificado y qué no
 
 - Los artefactos de release llevan **suma SHA-256** contra `checksums.txt` y una **attestation de build provenance** (estándar SLSA, firmada por GitHub vía OIDC desde el workflow de release).
-- El checksum responde «¿el archivo que descargué es el que se publicó?» (integridad). La attestation responde «¿lo produjo el workflow de release de este repositorio?» (procedencia). No responden lo mismo.
+- El checksum responde "¿el archivo que descargué es el que se publicó?" (integridad). La attestation responde "¿lo produjo el workflow de release de este repositorio?" (procedencia). No responden lo mismo.
 - **No están firmados con una clave del proyecto**: no existe firma PGP ni clave propia que verificar.
 - El procedimiento de verificación (incluido `gh attestation verify`) está en [docs/instalacion.md](docs/instalacion.md) y [docs/actualizacion.md](docs/actualizacion.md); no se duplica aquí.
 
