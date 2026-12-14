@@ -25,13 +25,22 @@
 #              [--from-source] [--dry-run] [--allow-root]
 #
 # Hooks de prueba (scripts/test-installers.sh): PERFECKCODE_OS y
-# PERFECKCODE_ARCH sobrescriben la deteccion de plataforma.
+# PERFECKCODE_ARCH sobrescriben la deteccion de plataforma, y
+# PERFECKCODE_DOWNLOAD_BASE apunta la descarga a una base de URLs distinta
+# (un fixture local, sin red). Existe solo para pruebas: sin la variable el
+# comportamiento es identico, y NUNCA omite verify_checksum (el asset baja
+# de la misma base y se verifica contra su checksums.txt).
 
 set -euo pipefail
 
 REPO_SLUG="tontojil/PerfeckCode"
 BINARY="perfeckcode"
-RELEASE_BASE="https://github.com/${REPO_SLUG}/releases"
+# Base de URLs del release. PERFECKCODE_DOWNLOAD_BASE es un hook de prueba
+# (scripts/test-installers.sh): redirige las descargas a un fixture local
+# sin desactivar la verificacion (verify_checksum sigue corriendo contra el
+# checksums.txt de esa misma base). Sin la variable, el valor es el de
+# siempre.
+RELEASE_BASE="${PERFECKCODE_DOWNLOAD_BASE:-https://github.com/${REPO_SLUG}/releases}"
 
 PROFILE="v1"
 HOME_ARG=""

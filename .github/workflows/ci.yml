@@ -73,6 +73,16 @@ jobs:
           "$BIN" install --version v1 --home "$HOME_TMP" >/dev/null
           "$BIN" verify --installed --home "$HOME_TMP" >/dev/null
           echo "smoke OK"
+      # Pruebas de install.sh (42 asertos): resolucion de plataforma/asset y
+      # destino, validacion de --version y estructura del script. Todo corre
+      # con --dry-run: nunca descarga ni instala nada (la seccion de red solo
+      # resuelve el tag del ultimo release y degrada a aviso sin red).
+      # Solo necesita bash/grep/curl, todos presentes en los 3 runners con
+      # shell bash; no ejercita install.ps1 ni requiere pwsh, asi que corre
+      # en la matriz completa.
+      - name: Test installers (bash)
+        shell: bash
+        run: bash scripts/test-installers.sh
 
   bun-v2:
     name: Bun (tests del perfil V2)

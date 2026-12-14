@@ -1,4 +1,4 @@
-# Contributing to PerfeckCode
+# Contribuir a PerfeckCode
 
 PerfeckCode es un binario Go (`perfeckcode`) que instala agentes, skills y reglas para opencode y Claude Code desde assets embebidos (`internal/assets/`), organizado como gentle-ai pero con el contenido propio de PerfeckCode (agentes por perfil, skills base y contrib, perfiles V1/V2, OCR; conteos en `contracts/manifest.json`).
 
@@ -21,14 +21,19 @@ El `CLAUDE.md` de la raíz es un symlink a `AGENTS.md` (git lo registra con modo
 
 ## Verificación (antes de pedir review)
 
+Mismo conjunto que `ci.yml` (más `ci-verify.yml`, cuyos gates de sintaxis de bash/PowerShell/JS y JSON corren en el runner de CI y no requieren acción local), en orden de gates rápidos a lentos:
+
 ```bash
+gofmt -l cmd internal                             # sin salida = OK (si sale algo: gofmt -w)
 go vet ./...
 go test ./...
-go build -o perfeckcode ./cmd/perfeckcode && ./perfeckcode verify
-bun test internal/assets/opencode/v2/tests   # en Linux/WSL: los asserts POSIX fallan en NTFS
+bash .github/scripts/test-hooks.sh                # gate de CI (ci.yml: "Test hooks")
+go build -o perfeckcode ./cmd/perfeckcode && ./perfeckcode verify   # build + doctor del embed (ci.yml: "Doctor")
+bash scripts/test-installers.sh                   # tooling del repo (AGENTS.md); ci.yml no lo corre
+(cd internal/assets/opencode/v2 && bun install --frozen-lockfile && bun test tests)   # job bun-v2 de ci.yml: instala deps antes de testear; en Linux/WSL: los asserts POSIX fallan en NTFS
 ```
 
-En Windows, los equivalentes sin binario siguen en `internal/assets/claude/scripts/` (`doctor.ps1`, `doctor.sh`, `check-powershell-syntax.ps1`).
+Los comandos son bash (Git Bash o WSL en Windows): `&&` no existe en PowerShell 5.1, así que ahí corra cada comando por separado o sepárelos con `;`. En Windows, los equivalentes sin binario siguen en `internal/assets/claude/scripts/` (`doctor.ps1`, `doctor.sh`, `check-powershell-syntax.ps1`).
 
 ## Dónde va cada cosa
 
