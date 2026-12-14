@@ -1,5 +1,6 @@
 {
-  "description": "Contrato de conteos del contenido embebido. catalog_test.go verifica que este manifiesto, catalog.Expected y el embed coincidan.",
+  "description": "Contrato de conteos del contenido embebido. catalog_test.go verifica que este manifiesto, catalog.Expected y el embed coincidan. El campo version es la única fuente de la versión del release: los manifiestos de plugin y la fórmula Homebrew se verifican contra él en manifests_test.go.",
+  "version": "0.1.1",
   "agents_v1": 34,
   "agents_v2": 34,
   "agents_claude": 34,
