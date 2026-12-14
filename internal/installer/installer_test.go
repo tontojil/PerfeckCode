@@ -54,30 +54,60 @@ func planReducido(nombres ...string) []catalog.Component {
 // TestPresupuestoInstallCompleto guarda el presupuesto de rendimiento
 // del install completo: instala el plan v1 completo (los 4 destinos, con
 // el árbol de skills × 3) en un home vacío y FALLA si supera el techo.
+//
+// La medición es best-of-N (mínimo de hasta 3 corridas, con salida
+// temprana en cuanto una corrida entra en el techo): el mínimo refleja
+// la capacidad real de la máquina, no la contendencia del momento. Una
+// sola medición de wall-clock compite con el resto de `go test ./...`
+// (otros paquetes corren en paralelo y pegan al mismo disco) y volvió el
+// test flaky: pasó en 2.35s aislado, falló con 28.2s dentro del suite y
+// volvió a pasar con 12.8s aislado. Un guard flaky es peor que ningún
+// guard. Con best-of-N una regresión real (p. ej. volver a ≈20s) sigue
+// fallando porque TODAS las corridas quedan lentas, mientras que una
+// demora por carga ajena se descarta al tomar el mínimo. No "simplificar"
+// esto de vuelta a una sola corrida.
+//
 // Techo: 15s, elegido desde la medición local (install completo ≈ 4s tras
 // optimizar compare/copia/huella; ≈ 20s antes): margen ≈ 4x para CI lento
-// sin dejar pasar una regresión de presupuesto. En -short se omite: es la
-// misma instalación completa que ya cubren TestInstallIntoTempHome y el
-// app-level TestRunFullCycle; aquí solo se mide el presupuesto.
+// sin dejar pasar una regresión de presupuesto. El techo NO se subió al
+// arreglar el flake; se cambió el método de medición. En -short se omite:
+// es la misma instalación completa que ya cubren TestInstallIntoTempHome
+// y el app-level TestRunFullCycle; aquí solo se mide el presupuesto.
 func TestPresupuestoInstallCompleto(t *testing.T) {
 	if testing.Short() {
 		t.Skip("install completo de presupuesto: se omite en -short (la cobertura funcional vive en TestInstallIntoTempHome y TestRunFullCycle)")
 	}
 	t.Setenv("ANTIGRAVITY_CONFIG_DIR", "") // hermético: sin env real
-	home := t.TempDir()
-	opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
-		Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), PythonProbe: probeFija("python3")}
+	const (
+		techo    = 15 * time.Second
+		corridas = 3
+	)
 	plan, err := catalog.Plan("v1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	inicio := time.Now()
-	if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
-		t.Fatal(err)
+	var mejor time.Duration
+	var medidas []time.Duration
+	for i := 0; i < corridas; i++ {
+		home := t.TempDir()
+		opts := installer.Options{Home: home, OpenCodeDir: filepath.Join(home, ".config", "opencode"),
+			Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), PythonProbe: probeFija("python3")}
+		inicio := time.Now()
+		if _, _, err := installer.Install(assets.FS, plan, opts); err != nil {
+			t.Fatal(err)
+		}
+		dur := time.Since(inicio)
+		medidas = append(medidas, dur)
+		if i == 0 || dur < mejor {
+			mejor = dur
+		}
+		if mejor <= techo {
+			break // la máquina ya demostró su capacidad; no gastar más tiempo
+		}
 	}
-	const techo = 15 * time.Second
-	if dur := time.Since(inicio); dur > techo {
-		t.Fatalf("install completo tardó %v, sobre el techo de %v: revisar compare/copia/huella (hashTreeEmbed/hashTreeDisk/PathHash)", dur, techo)
+	t.Logf("install completo: mejor %v de %v corridas %v", mejor, len(medidas), medidas)
+	if mejor > techo {
+		t.Fatalf("install completo: mejor corrida %v (de %v: %v) sigue sobre el techo de %v en TODAS las corridas: regresión de presupuesto real, revisar compare/copia/huella (hashTreeEmbed/hashTreeDisk/PathHash); si la máquina estaba idle, el techo de %v ya no alcanza", mejor, len(medidas), medidas, techo, techo)
 	}
 }
 
