@@ -5,11 +5,14 @@ Instalación de un clic del binario `perfeckcode` desde los releases publicados 
 (published por `.github/workflows/release.yml` en cada tag `v*`). **No requiere Go**:
 el binario ya viene compilado para su sistema operativo y arquitectura.
 
-> **Estado del release (honesto):** todavía no hay ningún release publicado
-> (ningún tag `v*`). Hasta el primero, la vía de descarga no tiene artefactos
-> reales y solo está ejercitada por las pruebas dry-run de
-> `scripts/test-installers.sh`; para instalar, use `--from-source` o compile el
-> binario con Go. Los artefactos de release se verifican por SHA-256 contra
+> **Estado del release (honesto):** existe el release `v0.1.0`, con los
+> archives de las cuatro plataformas (`darwin`/`linux` × `amd64`/`arm64`) más
+> `checksums.txt`. `install.sh` e `install.ps1` fueron ejercitados contra ese
+> release real: descarga, verificación SHA-256 contra `checksums.txt` e
+> instalación en `~/.local/bin` y `%LOCALAPPDATA%\PerfeckCode\bin`; el binario
+> instalado reporta `perfeckcode 0.1.0`. La attestation de provenance de
+> `v0.1.0` fue verificada con `gh attestation verify` y liga los artefactos al
+> workflow de release de este repositorio en el commit `f965107`. Los artefactos de release se verifican por SHA-256 contra
 > `checksums.txt` (detecta descargas corruptas) y llevan además una **attestation
 > de build provenance** (estándar SLSA, firmada por GitHub vía OIDC desde el
 > propio `release.yml`; sin clave privada ni secreto que rotar) que prueba qué
@@ -73,12 +76,12 @@ Nota: `-Version` ya no elige el perfil de instalación (V1/V2) sino la versión 
 release (`vX.Y.Z`); el perfil se elige con `-V2` (los valores viejos `V1`/`V2`
 siguen aceptándose con un aviso).
 
-## 3. Homebrew (pendiente)
+## 3. Homebrew
 
-> **Sin fórmula publicada.** La plantilla de la fórmula vive en
-> `packaging/homebrew/perfeckcode.rb` (procedimiento de relleno y de tap en su
-> `packaging/homebrew/README.md`), pero no existe todavía un tap publicado:
-> `brew install <tap>/perfeckcode` no funciona hoy. Use las vías 1 o 2, o la
+> La fórmula del tap vive en `packaging/homebrew/perfeckcode.rb`, con la
+> versión y los digests reales de `v0.1.0` (procedimiento de relleno y de tap
+> en su `packaging/homebrew/README.md`). Instalar vía Homebrew requiere el tap
+> `tontojil/homebrew-perfeckcode`; mientras tanto, use las vías 1 o 2, o la
 > instalación manual desde Releases.
 
 ## Dry-run

@@ -1,11 +1,11 @@
 # Fórmula Homebrew de PerfeckCode
 
-Esta carpeta guarda la plantilla de fórmula Homebrew para el binario
-`perfeckcode`. Es una **plantilla**: `version`, `url` y `sha256` son
-placeholders que se rellenan a mano en cada release. No existe todavía un tap
-publicado; el nombre sugerido es `tontojil/homebrew-perfeckcode`, pero es un
-**placeholder**: el dueño del repo debe crear ese repositorio en GitHub antes
-de que `brew install <tap>/perfeckcode` funcione.
+Esta carpeta guarda la fórmula Homebrew del binario `perfeckcode`. `version` y
+los cuatro `sha256` se actualizan a mano en cada release, tomando los digests
+del `checksums.txt` del release (procedimiento abajo). La fórmula del tap vive
+en `packaging/homebrew/perfeckcode.rb`; publicarla en el tap
+`tontojil/homebrew-perfeckcode` es lo que habilita
+`brew install <tap>/perfeckcode`.
 
 ## Contrato de artefactos que la fórmula consume
 
@@ -34,7 +34,7 @@ mismo cambio.
    Cada línea tiene el formato `<sha256>  <nombre-del-asset>`; copiar el valor
    que corresponde a `perfeckcode_darwin_arm64.tar.gz`,
    `perfeckcode_darwin_amd64.tar.gz`, `perfeckcode_linux_arm64.tar.gz` y
-   `perfeckcode_linux_amd64.tar.gz` en los cuatro placeholders del bloque
+   `perfeckcode_linux_amd64.tar.gz` en los cuatro campos `sha256` del bloque
    `on_macos`/`on_linux`. Verificación independiente posible con
    `shasum -a 256 <archivo>` o `certutil -hashfile <archivo> SHA256`.
 
@@ -55,7 +55,7 @@ Para actualizar a una versión nueva repetir el relleno (sección anterior) y
 subir el commit al tap. No es necesario borrar la fórmula anterior: Homebrew
 resuelve por `version` del archivo vigente en `main`.
 
-## Comandos finales para el usuario (una vez que el tap exista)
+## Comandos finales para el usuario (vía tap)
 
 ```bash
 # Instalación
