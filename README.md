@@ -173,11 +173,11 @@ Para V2 (OpenCode 2.0): `./install.sh --v2`.
 | Actualizar un binario ya instalado | `perfeckcode upgrade` (descarga, verifica SHA-256 y reemplaza en forma atómica) | [docs/actualizacion.md](docs/actualizacion.md) |
 | Qué se integró de Ponytail, EGM y Caveman (y qué se rechazó, y por qué) | Evaluación honesta de herramientas de terceros | [docs/evaluacion-herramientas.md](docs/evaluacion-herramientas.md) |
 
-Los artefactos de release se verifican por suma SHA-256 contra `checksums.txt`; **no están firmados criptográficamente**. Hoy **no hay ningún release publicado** (aún no existe un tag `v*`): hasta el primero, la vía de descarga está ejercitada solo por las pruebas dry-run de `scripts/test-installers.sh`, y para instalar use la sección [Instalación](#instalación) de arriba (clone + `install.ps1`/`install.sh`, o `go build` + `perfeckcode install`).
+Los artefactos de release se verifican por suma SHA-256 contra `checksums.txt`; **no están firmados criptográficamente** (checksum y attestation cubren garantías distintas: integridad y procedencia). El release `v0.1.0` está publicado: `install.sh` e `install.ps1` fueron ejercitados contra ese release real (descarga, verificación SHA-256 contra `checksums.txt` e instalación en `~/.local/bin` y `%LOCALAPPDATA%\PerfeckCode\bin`), y el binario instalado reporta `perfeckcode 0.1.0`. La attestation de provenance de `v0.1.0` fue verificada con `gh attestation verify` y liga los artefactos al workflow de release de este repositorio en el commit `f965107`.
 
-`perfeckcode upgrade` también depende de un release publicado: sin releases en GitHub no hay nada que descargar.
+`perfeckcode upgrade` usa ese mismo release para actualizar el binario en marcha (ver [docs/actualizacion.md](docs/actualizacion.md)).
 
-La plantilla de la fórmula Homebrew vive en `packaging/homebrew/perfeckcode.rb`, pero no hay tap publicado: `brew install` todavía no funciona.
+La fórmula del tap Homebrew vive en `packaging/homebrew/perfeckcode.rb`, con la versión y los digests reales de `v0.1.0`; instalar vía Homebrew requiere publicar la fórmula en el tap `tontojil/homebrew-perfeckcode`.
 
 ## Servidores MCP: encendido bajo demanda
 

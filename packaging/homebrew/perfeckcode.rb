@@ -2,17 +2,16 @@
 
 # Plantilla de fórmula Homebrew para perfeckcode.
 #
-# Los campos `version`, `url` y `sha256` son PLACEHOLDERS que se rellenan en
-# cada release (ver packaging/homebrew/README.md para el procedimiento).
+# Los campos `version` y `sha256` se rellenan/actualizan a mano en cada release,
+# tomando los digests del `checksums.txt` del release (ver
+# packaging/homebrew/README.md para el procedimiento).
 # Esta fórmula NO se instala con `brew install ./perfeckcode.rb` de forma
-# estable: debe publicarse en un tap. El tap sugerido es
-# `tontojil/homebrew-perfeckcode`, pero es un placeholder: el dueño del repo
-# debe crearlo antes de que `brew install <tap>/perfeckcode` funcione.
+# estable: debe publicarse en un tap. El tap es `tontojil/homebrew-perfeckcode`;
+# instalar vía Homebrew requiere ese tap.
 class Perfeckcode < Formula
   desc "Instalador de PerfeckCode (agentes, skills y reglas para Claude Code, Codex, OpenCode y Antigravity)"
   homepage "https://github.com/tontojil/perfeckcode"
-  # PLACEHOLDER: fijar a la versión del tag publicado (sin la "v" inicial).
-  version "0.0.0"
+  version "0.1.0"
   license "MIT"
 
   # Los nombres de asset deben coincidir con el contrato de GoReleaser
@@ -21,24 +20,24 @@ class Perfeckcode < Formula
   on_macos do
     if Hardware::CPU.arm?
       url "https://github.com/tontojil/perfeckcode/releases/download/v#{version}/perfeckcode_darwin_arm64.tar.gz"
-      # PLACEHOLDER: sha256 de perfeckcode_darwin_arm64.tar.gz (ver checksums.txt del release).
-      sha256 "PLACEHOLDER_SHA256_DARWIN_ARM64"
+      # sha256 de perfeckcode_darwin_arm64.tar.gz (verificado contra checksums.txt del release).
+      sha256 "7cf274195fd0c6ff47330608875a9a886c326447a871b62819e86b3cb3661553"
     else
       url "https://github.com/tontojil/perfeckcode/releases/download/v#{version}/perfeckcode_darwin_amd64.tar.gz"
-      # PLACEHOLDER: sha256 de perfeckcode_darwin_amd64.tar.gz (ver checksums.txt del release).
-      sha256 "PLACEHOLDER_SHA256_DARWIN_AMD64"
+      # sha256 de perfeckcode_darwin_amd64.tar.gz (verificado contra checksums.txt del release).
+      sha256 "4da585e6a3898054212cf301459227ed3dca364bba7caccd67938953a2016a0e"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
       url "https://github.com/tontojil/perfeckcode/releases/download/v#{version}/perfeckcode_linux_arm64.tar.gz"
-      # PLACEHOLDER: sha256 de perfeckcode_linux_arm64.tar.gz (ver checksums.txt del release).
-      sha256 "PLACEHOLDER_SHA256_LINUX_ARM64"
+      # sha256 de perfeckcode_linux_arm64.tar.gz (verificado contra checksums.txt del release).
+      sha256 "0a78dcb8e21c27518d9945237a1daf90622f1b7b78105b6246e4eb62de95f51b"
     else
       url "https://github.com/tontojil/perfeckcode/releases/download/v#{version}/perfeckcode_linux_amd64.tar.gz"
-      # PLACEHOLDER: sha256 de perfeckcode_linux_amd64.tar.gz (ver checksums.txt del release).
-      sha256 "PLACEHOLDER_SHA256_LINUX_AMD64"
+      # sha256 de perfeckcode_linux_amd64.tar.gz (verificado contra checksums.txt del release).
+      sha256 "9db4f0e3751f9a9c65fe93d02a6371f58e147bda4ab7b587896764ff8e2e6e64"
     end
   end
 

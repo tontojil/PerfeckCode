@@ -2,9 +2,11 @@
 
 ## Opción A: binario de un release (sin Go)
 
-> **Nota honesta:** todavía no hay releases publicados (ningún tag `v*`);
-> hasta el primero use la Opción B. Cuando exista, los artefactos de Releases
-> se verifican por SHA-256; no están firmados criptográficamente.
+> **Nota honesta:** existe el release `v0.1.0`, y `install.sh`/`install.ps1`
+> lo ejercitaron de punta a punta (descarga, verificación SHA-256 contra
+> `checksums.txt` e instalación; el binario instalado reporta
+> `perfeckcode 0.1.0`). Los artefactos de Releases se verifican por SHA-256
+> contra `checksums.txt`; no están firmados criptográficamente.
 
 Descargue `perfeckcode` para su plataforma desde Releases y ejecute:
 
