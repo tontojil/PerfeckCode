@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { expectFileMode } from "./helpers/permissions"
 import { installOpenCode } from "../../../../../internal/assets/claude/scripts/install-opencode.mjs"
 
 const repo = resolve(import.meta.dir, "../../../../..")
@@ -96,7 +97,7 @@ describe("native V2 installation", () => {
     expect(installed.agents).not.toHaveProperty("tonto-jil")
     expect(installed.model).toBe("provider/personal-model")
     expect(installed.agents.personal).toEqual({ mode: "subagent" })
-    expect(statSync(serverPath).mode & 0o777).toBe(0o600)
+    expectFileMode(serverPath, 0o600)
     expect(existsSync(join(config, "agents/tonto-jil.md"))).toBe(false)
     expect(readdirSync(join(config, "agents")).some((name) => name.startsWith("tonto-jil.md.disabled-"))).toBe(true)
     const backup = readdirSync(config).find((name) => name.startsWith("opencode.jsonc.backup-"))!
@@ -114,7 +115,7 @@ describe("native V2 installation", () => {
     installOpenCode({ repo, home: root })
     installOpenCode({ repo, home: root })
     expect(readFileSync(path, "utf8")).toBe(bytes)
-    expect(statSync(path).mode & 0o777).toBe(0o640)
+    expectFileMode(path, 0o640)
     expect(readdirSync(config).filter((name) => name.startsWith("opencode.jsonc.backup-"))).toEqual([])
   })
 

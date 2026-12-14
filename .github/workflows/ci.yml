@@ -105,3 +105,141 @@ jobs:
       - name: Bun test V2
         working-directory: internal/assets/opencode/v2
         run: bun test tests
+
+  homebrew:
+    name: Homebrew (fórmula vs release publicado)
+    # ATENCIÓN A QUIEN MANTENGA ESTE JOB: la fórmula packaging/homebrew/
+    # perfeckcode.rb fija `version` y cuatro `sha256` de un release PUBLICADO.
+    # Este job falla si la fórmula y el release se desalinean (404 en un asset,
+    # digest distinto, versión sin release). Ese es el objetivo del job, no un
+    # efecto secundario que haya que "arreglar" borrándolo: este repositorio
+    # desarrolla en Windows, donde no existe Homebrew, y aquí no hay Docker,
+    # así que CI en macOS es el único lugar donde la fórmula se ejecuta de
+    # verdad. Si va en rojo, corregir la fórmula o el release; nunca eliminar
+    # este job para ponerlo verde.
+    #
+    # SIN BREW AUDIT: fuera del alcance de este job. Dos fracasos reales lo
+    # motivan: el audit por ruta está deshabilitado por política de Homebrew
+    # ("Calling brew audit [path ...] is disabled! Use brew audit [name ...]
+    # instead.") y el intento por nombre fracasó porque el tap efímero que el
+    # runner acababa de fabricar fue rechazado ("Refusing to load formula
+    # tontojil/perfeckcode/perfeckcode from untrusted tap
+    # tontojil/perfeckcode"). Si algún día se quiere auditar, es aquí donde
+    # se documenta y se reactiva; mientras tanto, no lo reintroduzcas.
+    #
+    # SIN INSTALACIÓN POR RUTA: instalar la fórmula desde un archivo local
+    # está probado que no funciona en Homebrew actual, con tres fracasos
+    # reales de CI: `brew install --formula ./ruta.rb` trata la ruta como
+    # NOMBRE ("No formulae found for perfeckcode."), `brew install
+    # ./ruta.rb` la toma como tap ("Invalid tap name: './packaging'") y un
+    # tap fabricado en el runner es rechazado como "untrusted". No se
+    # reintente: la pregunta útil nunca fue esa, sino si el comando
+    # DOCUMENTADO funciona en una macOS limpia.
+    #
+    # Por eso este job prueba exactamente el camino documentado en README.md
+    # y docs/instalacion.md contra el tap PUBLICADO en GitHub: (a) sintaxis
+    # Ruby de la fórmula con `ruby -c`, (b) los cuatro pares asset/digest
+    # contra el checksums.txt del release fijado, (c) `brew tap
+    # tontojil/perfeckcode` + `brew install
+    # tontojil/perfeckcode/perfeckcode` (única tolerancia permitida: el paso
+    # de confianza que el propio error de Homebrew sugiera; si hay que
+    # ejecutarlo, es un defecto de documentación y README/docs deben
+    # añadirlo), (d) `perfeckcode version` igual a la versión de la fórmula
+    # y (e) `brew test perfeckcode`. Todo fail-closed: nada de lo que prueba
+    # la instalación lleva `|| true`.
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: ruby -c (sintaxis Ruby de la fórmula)
+        shell: bash
+        # ruby -c devuelve 1 ante cualquier error de sintaxis: falla cerrada,
+        # sin tolerancia. No sustituye al audit (que no es alcanzable, ver
+        # arriba) pero garantiza que el archivo es Ruby válido antes de que
+        # Homebrew intente cargarlo.
+        run: ruby -c packaging/homebrew/perfeckcode.rb
+      - name: Digests de la fórmula vs checksums.txt del release
+        shell: bash
+        run: |
+          # En el runner (arm64) el camino nativo de `brew install` solo
+          # prueba el digest de darwin_arm64; aquí se prueban los cuatro:
+          # se descargan el checksums.txt y los cuatro assets del release
+          # fijado y se exige, para cada asset, que el hash calculado ==
+          # checksums.txt == digest fijado en la fórmula. curl -fsSL hace
+          # que un 404 (release sin asset o versión desalineada) falle el
+          # job; el test explícito hace que un digest desalineado también.
+          FORMULA="packaging/homebrew/perfeckcode.rb"
+          VER="$(grep -E '^  version "' "$FORMULA" | sed 's/.*"\(.*\)"/\1/')"
+          BASE="https://github.com/tontojil/perfeckcode/releases/download/v${VER}"
+          TMP="$(mktemp -d)"
+          # El par (asset, digest) sale de la propia fórmula: los nombres
+          # solo de las líneas url (los comentarios mencionan assets y no
+          # cuentan) y los digests de las líneas sha256, que están en el
+          # mismo orden; paste los empareja 1:1.
+          grep 'url "' "$FORMULA" | grep -oE 'perfeckcode_[a-z0-9]+_[a-z0-9]+\.tar\.gz' > "$TMP/assets.txt"
+          grep 'sha256 "' "$FORMULA" | grep -oE '[a-f0-9]{64}' > "$TMP/digests.txt"
+          paste "$TMP/assets.txt" "$TMP/digests.txt" > "$TMP/pairs.txt"
+          test "$(wc -l < "$TMP/pairs.txt")" -eq 4 || { echo "::error::La fórmula no tiene 4 pares url/sha256 alineados"; exit 1; }
+          curl -fsSL "$BASE/checksums.txt" -o "$TMP/checksums.txt"
+          while read -r ASSET DIGEST; do
+            curl -fsSL "$BASE/$ASSET" -o "$TMP/$ASSET"
+            ACTUAL="$(shasum -a 256 "$TMP/$ASSET" | cut -d' ' -f1)"
+            EN_TXT="$(awk -v n="$ASSET" '$2 == n {print $1}' "$TMP/checksums.txt")"
+            if [ "$ACTUAL" != "$DIGEST" ] || [ "$EN_TXT" != "$DIGEST" ]; then
+              echo "::error::Digest desalineado para $ASSET (fórmula=$DIGEST, checksums.txt=$EN_TXT, calculado=$ACTUAL)"
+              exit 1
+            fi
+            echo "$ASSET: OK ($ACTUAL)"
+          done < "$TMP/pairs.txt"
+      - name: brew tap + brew install (comando documentado) + version
+        shell: bash
+        run: |
+          # Este paso prueba EXACTAMENTE el comando documentado en README.md
+          # y docs/instalacion.md contra el tap PUBLICADO en GitHub, no
+          # contra un archivo local (ver los fracasos por ruta en el
+          # encabezado del job). La pregunta que responde es la que le
+          # importa a un usuario en una macOS limpia: ¿funciona lo
+          # documentado? Fail-closed: nada de lo que prueba la instalación
+          # lleva `|| true`. La ÚNICA tolerancia es el paso de confianza
+          # (trust) que el propio error de Homebrew sugiera: si hay que
+          # ejecutarlo, este paso lo ejecuta, lo anuncia con ::notice:: y
+          # deja registrado que los usuarios de Homebrew actual deben
+          # correrlo también y que README.md y docs/instalacion.md deben
+          # añadirlo (defecto de documentación). Si el error no nombra
+          # ningún mecanismo, el job falla con el error capturado: la señal
+          # de que lo documentado está roto para usuarios reales.
+          VER="$(grep -E '^  version "' packaging/homebrew/perfeckcode.rb | sed 's/.*"\(.*\)"/\1/')"
+          brew tap tontojil/perfeckcode
+          if ! SALIDA="$(brew install tontojil/perfeckcode/perfeckcode 2>&1)"; then
+            echo "$SALIDA"
+            if printf '%s\n' "$SALIDA" | grep -qiE 'untrusted|trust'; then
+              # shellcheck disable=SC2016  # las comillas invertidas del patrón son literales a propósito: el error de Homebrew envuelve el comando sugerido en ellas
+              SUGERIDO="$(printf '%s\n' "$SALIDA" | grep -oE '`brew [^`]+`' | head -1 | sed 's/`//g')"
+              if [ -n "$SUGERIDO" ]; then
+                echo "El error de Homebrew sugiere: $SUGERIDO — ejecutándolo y reintentando la instalación una vez."
+                eval "$SUGERIDO"
+                brew install tontojil/perfeckcode/perfeckcode
+                echo "::notice::Homebrew exigió '$SUGERIDO' antes de instalar desde el tap: los usuarios de Homebrew actual deben ejecutar ese paso también. Actualizar README.md y docs/instalacion.md (defecto de documentación)."
+              else
+                echo "::error::El error de Homebrew habla de confianza (trust) pero no nombra ningún mecanismo ejecutable; lo documentado está roto para usuarios reales. Error capturado arriba."
+                exit 1
+              fi
+            else
+              echo "::error::Homebrew rechazó el comando documentado por una razón distinta de la confianza. Error capturado arriba."
+              exit 1
+            fi
+          fi
+          OUT="$(perfeckcode version)"
+          echo "$OUT"
+          case "$OUT" in
+            *"perfeckcode $VER"*) echo "La versión instalada coincide con la fórmula ($VER)";;
+            *) echo "::error::La versión instalada no coincide con la de la fórmula ($VER): $OUT"; exit 1;;
+          esac
+      - name: brew test
+        shell: bash
+        # Por NOMBRE: la fórmula ya quedó instalada desde el tap publicado
+        # en el paso anterior, así que `perfeckcode` resuelve contra la
+        # fórmula instalada. Si una versión de Homebrew no resuelve el
+        # nombre, este paso cae en rojo con esa evidencia; nunca se degrada
+        # con `|| true`.
+        run: brew test perfeckcode

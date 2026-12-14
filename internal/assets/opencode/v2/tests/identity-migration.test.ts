@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { tmpdir } from "node:os"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
+import { expectFileMode } from "./helpers/permissions"
 
 const repo = resolve(import.meta.dir, "../../../../..")
 const homes: string[] = []
@@ -53,7 +54,7 @@ test("B2 migrates both inline maps independently of personal defaults and preser
     success(home, config)
     const path = join(config, "opencode.jsonc")
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ default_agent: default_agent === "tonto-jil" ? "perfeck" : default_agent, model: "provider/personal", agents: { personal: { mode: "primary" }, perfeck: native }, agent: { perfeck: legacy } })
-    expect(statSync(path).mode & 0o777).toBe(0o640)
+    expectFileMode(path, 0o640)
     expect(readdirSync(config).filter((name) => name.startsWith("opencode.jsonc.backup-"))).toHaveLength(1)
     const before = snapshot(config)
     success(home, config)
@@ -80,7 +81,7 @@ test("B3 retires owned primaries in both supported directories but retains custo
       }
       for (const name of names) {
         expect(readFileSync(join(config, dir, name), "utf8")).toBe(custom ? "---\nmode: primary\n---\nMy personal agent.\n" : owned)
-        expect(statSync(join(config, dir, name)).mode & 0o777).toBe(0o640)
+        expectFileMode(join(config, dir, name), 0o640)
       }
     }
     const before = snapshot(config)
