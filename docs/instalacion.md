@@ -78,11 +78,27 @@ siguen aceptándose con un aviso).
 
 ## 3. Homebrew
 
-> La fórmula del tap vive en `packaging/homebrew/perfeckcode.rb`, con la
-> versión y los digests reales de `v0.1.0` (procedimiento de relleno y de tap
-> en su `packaging/homebrew/README.md`). Instalar vía Homebrew requiere el tap
-> `tontojil/homebrew-perfeckcode`; mientras tanto, use las vías 1 o 2, o la
-> instalación manual desde Releases.
+El tap está publicado: `tontojil/homebrew-perfeckcode` sirve `Formula/perfeckcode.rb`
+desde `main` (versión `0.1.0`, con los cuatro digests verificados contra el
+`checksums.txt` del release). La fuente de la fórmula vive en
+`packaging/homebrew/perfeckcode.rb`, con el procedimiento de relleno y de
+publicación en su `packaging/homebrew/README.md`.
+
+```bash
+brew install tontojil/perfeckcode/perfeckcode
+# o, en dos pasos:
+brew tap tontojil/perfeckcode
+brew install perfeckcode
+```
+
+Nota honesta: este repositorio no puede ejecutar `brew` (Windows), así que lo
+verificado aquí es que los cuatro digests de la fórmula coinciden con el
+`checksums.txt` de `v0.1.0` y que la fórmula está publicada; no se observó un
+`brew install` desde este repositorio.
+
+`brew install` deja solo el binario en el `PATH`: después hay que ejecutar
+`perfeckcode install --version v1|v2` para copiar los assets a los clientes
+(skills, agentes, hooks, configuraciones), igual que con las vías 1 y 2.
 
 ## Dry-run
 
