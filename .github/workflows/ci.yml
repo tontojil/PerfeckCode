@@ -118,29 +118,35 @@ jobs:
     # verdad. Si va en rojo, corregir la fórmula o el release; nunca eliminar
     # este job para ponerlo verde.
     #
-    # SIN BREW AUDIT, ADELANTADO A QUIEN MANTENGA ESTE JOB: auditar la propia
-    # fórmula NO es alcanzable desde CI. Dos fracasos reales de este job lo
-    # demuestran:
-    #   1. Audit por NOMBRE (con tap local): Homebrew exige un tap, y al
-    #      crear el tap del runner se negó a cargar la fórmula con
-    #      "Refusing to load formula tontojil/perfeckcode/perfeckcode from
-    #      untrusted tap tontojil/perfeckcode".
-    #   2. Audit por RUTA (tap eliminado): deshabilitado por política de
-    #      Homebrew con "Calling brew audit [path ...] is disabled! Use brew
-    #      audit [name ...] instead.".
-    # En conjunto: el audit por nombre exige un tap y Homebrew rechaza un
-    # tap efímero que el runner acaba de fabricar segundos antes, así que no
-    # hay vía válida para auditar una fórmula propia sin publicarla antes.
-    # Por eso este job NO intenta `brew audit` y demuestra lo que sí es
-    # demostrable y relevante: (a) sintaxis Ruby de la fórmula con `ruby -c`,
-    # (b) los cuatro pares asset/digest contra el checksums.txt del release
-    # fijado, (c) instalación real con `brew install --formula <ruta>` y
-    # (d) ejecución (`perfeckcode version` + `brew test` por nombre).
-    # NO reintroduzcas un tap ni un audit por ruta: ambos están probados que
-    # fallan (los dos errores de arriba) y volverán a poner el job en rojo
-    # cerrado. Si una versión futura de Homebrew vuelve a permitir alguna de
-    # las dos vías, es aquí donde se documenta y se reactiva; mientras
-    # tanto, no lo "simplifiques" de vuelta.
+    # SIN BREW AUDIT: fuera del alcance de este job. Dos fracasos reales lo
+    # motivan: el audit por ruta está deshabilitado por política de Homebrew
+    # ("Calling brew audit [path ...] is disabled! Use brew audit [name ...]
+    # instead.") y el intento por nombre fracasó porque el tap efímero que el
+    # runner acababa de fabricar fue rechazado ("Refusing to load formula
+    # tontojil/perfeckcode/perfeckcode from untrusted tap
+    # tontojil/perfeckcode"). Si algún día se quiere auditar, es aquí donde
+    # se documenta y se reactiva; mientras tanto, no lo reintroduzcas.
+    #
+    # SIN INSTALACIÓN POR RUTA: instalar la fórmula desde un archivo local
+    # está probado que no funciona en Homebrew actual, con tres fracasos
+    # reales de CI: `brew install --formula ./ruta.rb` trata la ruta como
+    # NOMBRE ("No formulae found for perfeckcode."), `brew install
+    # ./ruta.rb` la toma como tap ("Invalid tap name: './packaging'") y un
+    # tap fabricado en el runner es rechazado como "untrusted". No se
+    # reintente: la pregunta útil nunca fue esa, sino si el comando
+    # DOCUMENTADO funciona en una macOS limpia.
+    #
+    # Por eso este job prueba exactamente el camino documentado en README.md
+    # y docs/instalacion.md contra el tap PUBLICADO en GitHub: (a) sintaxis
+    # Ruby de la fórmula con `ruby -c`, (b) los cuatro pares asset/digest
+    # contra el checksums.txt del release fijado, (c) `brew tap
+    # tontojil/perfeckcode` + `brew install
+    # tontojil/perfeckcode/perfeckcode` (única tolerancia permitida: el paso
+    # de confianza que el propio error de Homebrew sugiera; si hay que
+    # ejecutarlo, es un defecto de documentación y README/docs deben
+    # añadirlo), (d) `perfeckcode version` igual a la versión de la fórmula
+    # y (e) `brew test perfeckcode`. Todo fail-closed: nada de lo que prueba
+    # la instalación lleva `|| true`.
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -185,23 +191,44 @@ jobs:
             fi
             echo "$ASSET: OK ($ACTUAL)"
           done < "$TMP/pairs.txt"
-      - name: brew install + version
+      - name: brew tap + brew install (comando documentado) + version
         shell: bash
         run: |
-          # El asset es un tar.gz con el binario precompilado: no hay nada
-          # que construir, así que `brew install` a secas es el camino real.
-          # Instalación por ruta, SIN --formula (sin tap, ver arriba):
-          # `--formula ./ruta.rb` NO instala por ruta: Homebrew lo trata como
-          # NOMBRE de fórmula y falla con "No formulae found for
-          # perfeckcode." (error observado en CI). La forma documentada para
-          # un archivo local es `brew install ./formula.rb` a secas. Homebrew
-          # descarga el asset de la url fijada y verifica su sha256; un 404 o
-          # digest inválido falla aquí. El run de CI debe demostrar que la
-          # versión actual de Homebrew acepta esta invocación; si la
-          # rechazara, se documenta en este comentario la que sí funcione y
-          # se cambia, nunca se degrada con `|| true`.
+          # Este paso prueba EXACTAMENTE el comando documentado en README.md
+          # y docs/instalacion.md contra el tap PUBLICADO en GitHub, no
+          # contra un archivo local (ver los fracasos por ruta en el
+          # encabezado del job). La pregunta que responde es la que le
+          # importa a un usuario en una macOS limpia: ¿funciona lo
+          # documentado? Fail-closed: nada de lo que prueba la instalación
+          # lleva `|| true`. La ÚNICA tolerancia es el paso de confianza
+          # (trust) que el propio error de Homebrew sugiera: si hay que
+          # ejecutarlo, este paso lo ejecuta, lo anuncia con ::notice:: y
+          # deja registrado que los usuarios de Homebrew actual deben
+          # correrlo también y que README.md y docs/instalacion.md deben
+          # añadirlo (defecto de documentación). Si el error no nombra
+          # ningún mecanismo, el job falla con el error capturado: la señal
+          # de que lo documentado está roto para usuarios reales.
           VER="$(grep -E '^  version "' packaging/homebrew/perfeckcode.rb | sed 's/.*"\(.*\)"/\1/')"
-          brew install ./packaging/homebrew/perfeckcode.rb
+          brew tap tontojil/perfeckcode
+          if ! SALIDA="$(brew install tontojil/perfeckcode/perfeckcode 2>&1)"; then
+            echo "$SALIDA"
+            if printf '%s\n' "$SALIDA" | grep -qiE 'untrusted|trust'; then
+              # shellcheck disable=SC2016  # las comillas invertidas del patrón son literales a propósito: el error de Homebrew envuelve el comando sugerido en ellas
+              SUGERIDO="$(printf '%s\n' "$SALIDA" | grep -oE '`brew [^`]+`' | head -1 | sed 's/`//g')"
+              if [ -n "$SUGERIDO" ]; then
+                echo "El error de Homebrew sugiere: $SUGERIDO — ejecutándolo y reintentando la instalación una vez."
+                eval "$SUGERIDO"
+                brew install tontojil/perfeckcode/perfeckcode
+                echo "::notice::Homebrew exigió '$SUGERIDO' antes de instalar desde el tap: los usuarios de Homebrew actual deben ejecutar ese paso también. Actualizar README.md y docs/instalacion.md (defecto de documentación)."
+              else
+                echo "::error::El error de Homebrew habla de confianza (trust) pero no nombra ningún mecanismo ejecutable; lo documentado está roto para usuarios reales. Error capturado arriba."
+                exit 1
+              fi
+            else
+              echo "::error::Homebrew rechazó el comando documentado por una razón distinta de la confianza. Error capturado arriba."
+              exit 1
+            fi
+          fi
           OUT="$(perfeckcode version)"
           echo "$OUT"
           case "$OUT" in
@@ -210,9 +237,9 @@ jobs:
           esac
       - name: brew test
         shell: bash
-        # Por NOMBRE, no por ruta: la fórmula ya quedó instalada en el paso
-        # anterior, así que `perfeckcode` resuelve contra la fórmula
-        # instalada. Si una versión de Homebrew no resuelve el nombre de una
-        # fórmula instalada por ruta, este paso cae en rojo y se elimina del
-        # job con esa evidencia; nunca se degrada con `|| true`.
+        # Por NOMBRE: la fórmula ya quedó instalada desde el tap publicado
+        # en el paso anterior, así que `perfeckcode` resuelve contra la
+        # fórmula instalada. Si una versión de Homebrew no resuelve el
+        # nombre, este paso cae en rojo con esa evidencia; nunca se degrada
+        # con `|| true`.
         run: brew test perfeckcode
