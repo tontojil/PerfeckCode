@@ -121,19 +121,19 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Tap local con la fórmula del repo
-        shell: bash
-        run: |
-          # Tap local DENTRO del runner: no se publica nada y no se usan
-          # secretos. Homebrew exige <owner>/homebrew-<repo> y Formula/ dentro.
-          TAP="$(brew --repository)/Library/Taps/tontojil/homebrew-perfeckcode"
-          mkdir -p "$TAP/Formula"
-          cp packaging/homebrew/perfeckcode.rb "$TAP/Formula/perfeckcode.rb"
-          # Repo git mínimo: algunos chequeos de tap de Homebrew esperan uno.
-          # (Commit dentro del tap del runner, no en este repositorio.)
-          git -C "$TAP" init -q
-          git -C "$TAP" add Formula/perfeckcode.rb
-          git -C "$TAP" -c user.email=ci@local -c user.name=CI commit -qm "fórmula del repo para CI"
+      # SIN TAP ADELANTADO: Homebrew moderno se niega a cargar fórmulas de
+      # taps de terceros que no estén explícitamente "trusted" (falla con
+      # "Refusing to load formula ... from untrusted tap", que fue el primer
+      # run real de este job). Un tap efímero del runner además no aporta
+      # nada de confianza: sería un tap de un solo commit que el propio job
+      # acaba de fabricar. En su lugar, se auditorea, instala y prueba la
+      # fórmula directamente por su RUTA en el repo (brew audit, install y
+      # test aceptan una ruta, igual que `brew install ./formula.rb`), que
+      # es exactamente lo que este job quiere demostrar: que ESTE archivo
+      # instala ESTE artifact. Si alguien reintroduce un tap, hay que
+      # marcarlo trusted con el mecanismo documentado de Homebrew (ver su
+      # doc de "trusted taps") o el job volverá a fallar cerrado con el
+      # mismo "untrusted tap". No lo "simplifiques" de vuelta a un tap.
       - name: brew audit --strict
         shell: bash
         run: |
@@ -145,7 +145,8 @@ jobs:
           # El chequeo de versión contra el último release de GitHub es
           # deseado: si se publica un release nuevo sin rellenar la fórmula,
           # este paso va en rojo.
-          brew audit --strict --formula tontojil/perfeckcode/perfeckcode
+          # Por ruta, no por nombre de tap: ver el bloque SIN TAP de arriba.
+          brew audit --strict --formula packaging/homebrew/perfeckcode.rb
       - name: Digests de la fórmula vs checksums.txt del release
         shell: bash
         run: |
@@ -184,10 +185,11 @@ jobs:
         run: |
           # El asset es un tar.gz con el binario precompilado: no hay nada
           # que construir, así que `brew install` a secas es el camino real.
-          # Descarga del asset y verificación del digest por parte de
-          # Homebrew: un 404 o digest inválido falla aquí.
+          # Instalación por ruta (ver SIN TAP): Homebrew descarga el asset
+          # de la url fijada y verifica su sha256; un 404 o digest inválido
+          # falla aquí.
           VER="$(grep -E '^  version "' packaging/homebrew/perfeckcode.rb | sed 's/.*"\(.*\)"/\1/')"
-          brew install tontojil/perfeckcode/perfeckcode
+          brew install packaging/homebrew/perfeckcode.rb
           OUT="$(perfeckcode version)"
           echo "$OUT"
           case "$OUT" in
@@ -196,4 +198,7 @@ jobs:
           esac
       - name: brew test
         shell: bash
-        run: brew test tontojil/perfeckcode/perfeckcode
+        # Por ruta: la fórmula no vive en ningún tap (ver SIN TAP), así que
+        # el nombre `perfeckcode` no siempre resolvería; la ruta resuelve
+        # contra la fórmula instalada por el paso anterior.
+        run: brew test packaging/homebrew/perfeckcode.rb
